@@ -1,0 +1,65 @@
+package app.watar;
+import android.*; import android.app.Activity; import android.content.*; import android.content.pm.PackageManager; import android.content.res.*; import android.database.Cursor; import android.graphics.*; import android.net.Uri; import android.os.*; import android.provider.*; import android.view.*; import android.webkit.*; import android.widget.FrameLayout; import java.io.*; import java.util.*; import org.json.*;
+public class MainActivity extends Activity {
+  static final String ORIGIN="https://app.watar.local"; WebView w; FrameLayout root; Engine e; ValueCallback<Uri[]> pick; String saving; float insT,insB; Intent pendingOpen;
+  protected void onCreate(Bundle b){
+    super.onCreate(b); e=Engine.get(this); final Window win=getWindow(); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+    win.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); if(Build.VERSION.SDK_INT>=29) win.setNavigationBarContrastEnforced(false);
+    root=new FrameLayout(this); root.setBackgroundColor(0xFF140E19); w=new WebView(this); w.setBackgroundColor(0xFF140E19); root.addView(w,new FrameLayout.LayoutParams(-1,-1)); setContentView(root);
+    root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener(){ public WindowInsets onApplyWindowInsets(View v,WindowInsets i){ float d=getResources().getDisplayMetrics().density; int bt=i.getSystemWindowInsetBottom(); boolean kb=bt>120*d; root.setPadding(0,0,0,kb?bt:0); insT=i.getSystemWindowInsetTop()/d; insB=kb?0:bt/d; Bus.emit("insets",ins()); return i.consumeSystemWindowInsets(); } });
+    WebSettings s=w.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMediaPlaybackRequiresUserGesture(false); s.setTextZoom(100); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    w.addJavascriptInterface(new Api(),"N");
+    w.setWebChromeClient(new WebChromeClient(){ public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams p){ if(pick!=null) pick.onReceiveValue(null); pick=cb; try{ startActivityForResult(p.createIntent(),21); }catch(Throwable x){ pick=null; return false; } return true; } });
+    w.setWebViewClient(new WebViewClient(){
+      public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){ if(r.getUrl().toString().startsWith(ORIGIN+"/")) return false; if(r.isForMainFrame()) ext(r.getUrl().toString()); return true; }
+      public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){ Uri u=r.getUrl(); if(!"app.watar.local".equals(u.getHost())) return null; String p=u.getPath(); try{
+          if(p==null||p.equals("/")||p.equals("/index.html")) return res("text/html",Updater.page(MainActivity.this));
+          if(p.startsWith("/art/")){ Bitmap m=Art.local(MainActivity.this,Long.parseLong(p.substring(5)),"1".equals(u.getQueryParameter("big"))?720:220); if(m!=null){ ByteArrayOutputStream o=new ByteArrayOutputStream(); m.compress(Bitmap.CompressFormat.JPEG,86,o); WebResourceResponse x=res("image/jpeg",new ByteArrayInputStream(o.toByteArray())); return x; } }
+        }catch(Throwable x){} return new WebResourceResponse("text/plain","utf-8",404,"Not Found",new HashMap<String,String>(),new ByteArrayInputStream(new byte[0])); }
+      public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){ Bus.web=null; recreate(); return true; }
+    });
+    Bus.web=w; Updater.guard(this); w.loadUrl(ORIGIN+"/"); Updater.check(this,false); open(getIntent());
+  }
+  static WebResourceResponse res(String t,InputStream in){ WebResourceResponse r=new WebResourceResponse(t,t.startsWith("text")?"utf-8":null,in); Map<String,String> h=new HashMap<String,String>(); h.put("Cache-Control",t.startsWith("image")?"max-age=86400":"no-store"); r.setResponseHeaders(h); return r; }
+  JSONObject ins(){ JSONObject o=new JSONObject(); try{ o.put("t",insT).put("b",insB); }catch(JSONException x){} return o; }
+  void ext(String u){ try{ if(u.startsWith("https://")) startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }catch(Throwable x){} }
+  protected void onNewIntent(Intent i){ super.onNewIntent(i); open(i); }
+  void open(Intent i){ if(i==null||!Intent.ACTION_VIEW.equals(i.getAction())||i.getData()==null) return; String n="ملف صوتي"; try{ Cursor c=getContentResolver().query(i.getData(),new String[]{OpenableColumns.DISPLAY_NAME},null,null,null); if(c!=null){ if(c.moveToFirst()&&c.getString(0)!=null) n=c.getString(0); c.close(); } }catch(Throwable x){}
+    try{ JSONObject t=new JSONObject().put("id","f:"+i.getData()).put("src","file").put("t",n.replaceAll("\\.[A-Za-z0-9]{2,4}$","")).put("ar","").put("al","").put("art","").put("url",i.getData().toString()).put("dur",0); e.setQueue(new JSONArray().put(t),0,0,true); }catch(Throwable x){} setIntent(new Intent()); }
+  protected void onResume(){ super.onResume(); e.push(); if(System.currentTimeMillis()-Updater.lastCheck>1800000) Updater.check(this,false); Bus.emit("resume",null); }
+  protected void onStop(){ super.onStop(); if(Updater.pending&&w!=null){ Updater.pending=false; Updater.guard(this); w.loadUrl(ORIGIN+"/"); } }
+  protected void onDestroy(){ if(Bus.web==w) Bus.web=null; if(root!=null) root.removeAllViews(); if(w!=null) w.destroy(); super.onDestroy(); }
+  public void onBackPressed(){ w.evaluateJavascript("!!(window.__back&&__back())",new ValueCallback<String>(){ public void onReceiveValue(String v){ if(!"true".equals(v)) moveTaskToBack(true); } }); }
+  static String perm(){ return Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":Manifest.permission.READ_EXTERNAL_STORAGE; }
+  boolean granted(){ return checkSelfPermission(perm())==PackageManager.PERMISSION_GRANTED; }
+  public void onRequestPermissionsResult(int r,String[] p,int[] g){ if(r==11){ boolean ok=granted(); if(ok) scan(); else Bus.emit("denied",String.valueOf(!shouldShowRequestPermissionRationale(perm()))); } }
+  protected void onActivityResult(int r,int k,Intent d){ if(r==21&&pick!=null){ pick.onReceiveValue(k==RESULT_OK&&d!=null&&d.getData()!=null?new Uri[]{d.getData()}:null); pick=null; }
+    if(r==22&&k==RESULT_OK&&d!=null&&saving!=null){ boolean ok=false; try{ OutputStream o=getContentResolver().openOutputStream(d.getData(),"wt"); o.write(saving.getBytes("UTF-8")); o.close(); ok=true; }catch(Throwable x){} saving=null; Bus.emit("saved",String.valueOf(ok)); } }
+  void scan(){ Net.pool.execute(new Runnable(){ public void run(){ JSONArray a=new JSONArray(); try{ boolean q=Build.VERSION.SDK_INT>=29; String path=q?MediaStore.MediaColumns.RELATIVE_PATH:MediaStore.MediaColumns.DATA; String[] p={"_id","title","artist","album","duration","date_added","track","year",path};
+      Cursor c=getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,p,"is_music!=0 AND duration>=20000",null,"title COLLATE NOCASE");
+      if(c!=null){ while(c.moveToNext()){ long id=c.getLong(0); String ar=c.getString(2), f=c.getString(8); if(ar==null||ar.equals("<unknown>")) ar=""; if(f==null) f=""; if(!q){ int x=f.lastIndexOf('/'); f=x>0?f.substring(0,x):f; } if(f.endsWith("/")) f=f.substring(0,f.length()-1);
+        a.put(new JSONObject().put("id","l:"+id).put("src","local").put("t",c.getString(1)).put("ar",ar).put("al",c.getString(3)==null?"":c.getString(3)).put("dur",c.getLong(4)/1000).put("add",c.getLong(5)).put("n",c.getInt(6)).put("y",c.getInt(7)).put("dir",f.substring(f.lastIndexOf('/')+1)).put("art","/art/"+id).put("url",ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id).toString())); } c.close(); } }catch(Throwable x){} Bus.emit("library",a); } }); }
+
+  final class Api {
+    void ui(Runnable r){ runOnUiThread(r); }
+    @JavascriptInterface public String info(){ try{ return new JSONObject().put("shell",Updater.SHELL).put("build",Updater.active(MainActivity.this)).put("ins",ins()).put("audio",granted()).put("sdk",Build.VERSION.SDK_INT).toString(); }catch(JSONException x){ return "{}"; } }
+    @JavascriptInterface public void booted(){ Updater.booted(MainActivity.this); ui(new Runnable(){ public void run(){ e.push(); } }); }
+    @JavascriptInterface public String queue(){ final String[] o={"[]"}; final java.util.concurrent.CountDownLatch l=new java.util.concurrent.CountDownLatch(1); e.h.post(new Runnable(){ public void run(){ o[0]=new JSONArray(e.q).toString(); l.countDown(); } }); try{ l.await(3,java.util.concurrent.TimeUnit.SECONDS); }catch(InterruptedException x){} return o[0]; }
+    @JavascriptInterface public void setQueue(final String j,final int i,final int pos,final boolean play){ ui(new Runnable(){ public void run(){ try{ e.setQueue(new JSONArray(j),i,pos,play); }catch(JSONException x){} } }); }
+    @JavascriptInterface public void updateQueue(final String j,final int i){ ui(new Runnable(){ public void run(){ try{ e.updateQueue(new JSONArray(j),i); }catch(JSONException x){} } }); }
+    @JavascriptInterface public void cmd(final String n,final double v){ ui(new Runnable(){ public void run(){ e.cmd(n,v); } }); }
+    @JavascriptInterface public void settings(final String j){ ui(new Runnable(){ public void run(){ try{ e.settings(new JSONObject(j)); }catch(JSONException x){} } }); }
+    @JavascriptInterface public void scan(){ ui(new Runnable(){ public void run(){ if(granted()) MainActivity.this.scan(); else requestPermissions(new String[]{perm()},11); } }); }
+    @JavascriptInterface public void appSettings(){ startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))); }
+    @JavascriptInterface public void http(final int id,final String url){ Net.pool.execute(new Runnable(){ public void run(){ JSONObject r=new JSONObject(); try{ r.put("id",id); if(!url.startsWith("https://")) throw new IOException("https only"); r.put("body",new String(Net.get(url,6000000),"UTF-8")); }catch(Throwable x){ try{ r.put("err",String.valueOf(x.getMessage())); }catch(JSONException y){} } Bus.emit("http",r); } }); }
+    @JavascriptInterface public void download(String id,String url){ Offline.get(MainActivity.this,id,url); }
+    @JavascriptInterface public void undownload(String id){ Offline.del(MainActivity.this,id); }
+    @JavascriptInterface public String plays(){ JSONArray a=new JSONArray(); File f=new File(getFilesDir(),"plays.log"), g=new File(getFilesDir(),"plays.read"); try{ if(f.renameTo(g)){ BufferedReader r=new BufferedReader(new FileReader(g)); String s; while((s=r.readLine())!=null) try{ a.put(new JSONObject(s)); }catch(JSONException x){} r.close(); g.delete(); } }catch(Throwable x){} return a.toString(); }
+    @JavascriptInterface public void share(final String text,final String uri){ ui(new Runnable(){ public void run(){ try{ Intent i=new Intent(Intent.ACTION_SEND); if(uri!=null&&uri.startsWith("content://media/")){ i.setType("audio/*").putExtra(Intent.EXTRA_STREAM,Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); } else i.setType("text/plain").putExtra(Intent.EXTRA_TEXT,text); startActivity(Intent.createChooser(i,"مشاركة")); }catch(Throwable x){} } }); }
+    @JavascriptInterface public void openUrl(final String u){ ui(new Runnable(){ public void run(){ ext(u); } }); }
+    @JavascriptInterface public void saveText(final String name,final String text){ ui(new Runnable(){ public void run(){ saving=text; try{ startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,name),22); }catch(Throwable x){ saving=null; } } }); }
+    @JavascriptInterface public void checkUpdate(){ Updater.check(MainActivity.this,true); }
+    @JavascriptInterface public void applyUpdate(){ ui(new Runnable(){ public void run(){ Updater.pending=false; Updater.guard(MainActivity.this); w.loadUrl(ORIGIN+"/"); } }); }
+    @JavascriptInterface public void haptic(){ ui(new Runnable(){ public void run(){ w.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); } }); }
+  }
+}
