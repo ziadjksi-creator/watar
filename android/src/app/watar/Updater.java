@@ -2,7 +2,7 @@ package app.watar;
 import android.content.*; import java.io.*; import org.json.*;
 /** التحديث التلقائي: ينزّل واجهة أحدث من موقع التطبيق، يتأكد من بصمتها، ويرجع للنسخة المدمجة لو فشلت. */
 final class Updater {
-  static final int SHELL=1; static final String BASE="https://ziadjksi-creator.github.io/watar/";
+  static final int SHELL=2; static final String BASE="https://ziadjksi-creator.github.io/watar/";
   static volatile boolean pending; static boolean running; static long lastCheck;
   static SharedPreferences sp(Context c){ return c.getSharedPreferences("ui",0); }
   static int bundled(Context c){ try{ return new JSONObject(new String(Net.bytes(c.getAssets().open("version.json"),100000),"UTF-8")).getInt("build"); }catch(Exception e){ return 0; } }
