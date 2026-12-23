@@ -1,6 +1,11 @@
 package app.watar;
 import android.*; import android.app.Activity; import android.content.*; import android.content.pm.PackageManager; import android.content.res.*; import android.database.Cursor; import android.graphics.*; import android.net.Uri; import android.os.*; import android.provider.*; import android.view.*; import android.webkit.*; import android.widget.FrameLayout; import java.io.*; import java.util.*; import org.json.*;
 public class MainActivity extends Activity {
+  /** غلاف أغنية محلية: بيتجهز وقت القراءة بعيد عن الشاشة، ويتحفظ على الموبايل للمرة الجاية */
+  static final class Thumb extends InputStream { static final java.util.concurrent.Semaphore two=new java.util.concurrent.Semaphore(3); final Context c; final long id; final int size; InputStream in;
+    Thumb(Context c,long id,int size){ this.c=c; this.id=id; this.size=size; }
+    InputStream get() throws IOException { if(in!=null) return in; File d=new File(c.getCacheDir(),"art"); d.mkdirs(); File f=new File(d,id+"_"+size); if(!f.exists()||(f.length()==0&&System.currentTimeMillis()-f.lastModified()>7*86400000L)){ two.acquireUninterruptibly(); try{ Bitmap b=Art.local(c,id,size); File t=new File(d,id+"_"+size+"."+System.nanoTime()); FileOutputStream o=new FileOutputStream(t); try{ if(b!=null) b.compress(Bitmap.CompressFormat.JPEG,82,o); } finally{ o.close(); } t.renameTo(f); }catch(Throwable e){} finally{ two.release(); } } return in=f.exists()?new FileInputStream(f):new ByteArrayInputStream(new byte[0]); }
+    public int read() throws IOException { return get().read(); } public int read(byte[] b,int o,int n) throws IOException { return get().read(b,o,n); } public int available() throws IOException { return in==null?0:in.available(); } public void close() throws IOException { if(in!=null) in.close(); } }
   static final String ORIGIN="https://app.watar.local"; WebView w; FrameLayout root; Engine e; ValueCallback<Uri[]> pick; String saving; float insT,insB; Intent pendingOpen;
   protected void onCreate(Bundle b){
     super.onCreate(b); e=Engine.get(this); final Window win=getWindow(); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
@@ -14,7 +19,7 @@ public class MainActivity extends Activity {
       public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){ if(r.getUrl().toString().startsWith(ORIGIN+"/")) return false; if(r.isForMainFrame()) ext(r.getUrl().toString()); return true; }
       public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){ Uri u=r.getUrl(); if(!"app.watar.local".equals(u.getHost())) return null; String p=u.getPath(); try{
           if(p==null||p.equals("/")||p.equals("/index.html")) return res("text/html",Updater.page(MainActivity.this));
-          if(p.startsWith("/art/")){ Bitmap m=Art.local(MainActivity.this,Long.parseLong(p.substring(5)),"1".equals(u.getQueryParameter("big"))?720:220); if(m!=null){ ByteArrayOutputStream o=new ByteArrayOutputStream(); m.compress(Bitmap.CompressFormat.JPEG,86,o); WebResourceResponse x=res("image/jpeg",new ByteArrayInputStream(o.toByteArray())); return x; } }
+          if(p.startsWith("/art/")) return res("image/jpeg",new Thumb(getApplicationContext(),Long.parseLong(p.substring(5)),"1".equals(u.getQueryParameter("big"))?640:160));
         }catch(Throwable x){} return new WebResourceResponse("text/plain","utf-8",404,"Not Found",new HashMap<String,String>(),new ByteArrayInputStream(new byte[0])); }
       public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){ Bus.web=null; recreate(); return true; }
     });
@@ -25,9 +30,10 @@ public class MainActivity extends Activity {
   void ext(String u){ try{ if(u.startsWith("https://")) startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }catch(Throwable x){} }
   protected void onNewIntent(Intent i){ super.onNewIntent(i); open(i); }
   void open(Intent i){ if(i==null||!Intent.ACTION_VIEW.equals(i.getAction())||i.getData()==null) return; String n="ملف صوتي"; try{ Cursor c=getContentResolver().query(i.getData(),new String[]{OpenableColumns.DISPLAY_NAME},null,null,null); if(c!=null){ if(c.moveToFirst()&&c.getString(0)!=null) n=c.getString(0); c.close(); } }catch(Throwable x){}
-    try{ JSONObject t=new JSONObject().put("id","f:"+i.getData()).put("src","file").put("t",n.replaceAll("\\.[A-Za-z0-9]{2,4}$","")).put("ar","").put("al","").put("art","").put("url",i.getData().toString()).put("dur",0); e.setQueue(new JSONArray().put(t),0,0,true); }catch(Throwable x){} setIntent(new Intent()); }
-  protected void onResume(){ super.onResume(); e.push(); if(System.currentTimeMillis()-Updater.lastCheck>1800000) Updater.check(this,false); Bus.emit("resume",null); }
-  protected void onStop(){ super.onStop(); if(Updater.pending&&w!=null){ Updater.pending=false; Updater.guard(this); w.loadUrl(ORIGIN+"/"); } }
+    try{ JSONObject t=new JSONObject().put("id","f:"+i.getData()).put("src","file").put("t",n.replaceAll("\\.[A-Za-z0-9]{2,4}$","")).put("ar","").put("al","").put("art","").put("url",i.getData().toString()).put("dur",0); final JSONArray one=new JSONArray().put(t); e.run("open",new Runnable(){ public void run(){ try{ e.setQueue(one,0,0,true); }catch(JSONException x){} } }); }catch(Throwable x){} setIntent(new Intent()); }
+  protected void onResume(){ super.onResume(); Slow.fg=true; Slow.start(); push(); if(System.currentTimeMillis()-Updater.lastCheck>1800000) Updater.check(this,false); Bus.emit("resume",null); }
+  void push(){ e.run("push",new Runnable(){ public void run(){ e.push(); } }); }
+  protected void onStop(){ super.onStop(); Slow.fg=false; if(Updater.pending&&w!=null){ Updater.pending=false; Updater.guard(this); w.loadUrl(ORIGIN+"/"); } }
   protected void onDestroy(){ if(Bus.web==w) Bus.web=null; if(root!=null) root.removeAllViews(); if(w!=null) w.destroy(); super.onDestroy(); }
   public void onBackPressed(){ w.evaluateJavascript("!!(window.__back&&__back())",new ValueCallback<String>(){ public void onReceiveValue(String v){ if(!"true".equals(v)) moveTaskToBack(true); } }); }
   static String perm(){ return Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":Manifest.permission.READ_EXTERNAL_STORAGE; }
@@ -35,20 +41,24 @@ public class MainActivity extends Activity {
   public void onRequestPermissionsResult(int r,String[] p,int[] g){ if(r==11){ boolean ok=granted(); if(ok) scan(); else Bus.emit("denied",String.valueOf(!shouldShowRequestPermissionRationale(perm()))); } }
   protected void onActivityResult(int r,int k,Intent d){ if(r==21&&pick!=null){ pick.onReceiveValue(k==RESULT_OK&&d!=null&&d.getData()!=null?new Uri[]{d.getData()}:null); pick=null; }
     if(r==22&&k==RESULT_OK&&d!=null&&saving!=null){ boolean ok=false; try{ OutputStream o=getContentResolver().openOutputStream(d.getData(),"wt"); o.write(saving.getBytes("UTF-8")); o.close(); ok=true; }catch(Throwable x){} saving=null; Bus.emit("saved",String.valueOf(ok)); } }
-  void scan(){ Net.pool.execute(new Runnable(){ public void run(){ JSONArray a=new JSONArray(); try{ boolean q=Build.VERSION.SDK_INT>=29; String path=q?MediaStore.MediaColumns.RELATIVE_PATH:MediaStore.MediaColumns.DATA; String[] p={"_id","title","artist","album","duration","date_added","track","year",path};
+  void scan(){ scan(null); }
+  void scan(final String sig){ Net.pool.execute(new Runnable(){ public void run(){ JSONArray a=new JSONArray(); try{ boolean q=Build.VERSION.SDK_INT>=29; String path=q?MediaStore.MediaColumns.RELATIVE_PATH:MediaStore.MediaColumns.DATA; String[] p={"_id","title","artist","album","duration","date_added","track","year",path};
       Cursor c=getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,p,"is_music!=0 AND duration>=20000",null,"title COLLATE NOCASE");
       if(c!=null){ while(c.moveToNext()){ long id=c.getLong(0); String ar=c.getString(2), f=c.getString(8); if(ar==null||ar.equals("<unknown>")) ar=""; if(f==null) f=""; if(!q){ int x=f.lastIndexOf('/'); f=x>0?f.substring(0,x):f; } if(f.endsWith("/")) f=f.substring(0,f.length()-1);
-        a.put(new JSONObject().put("id","l:"+id).put("src","local").put("t",c.getString(1)).put("ar",ar).put("al",c.getString(3)==null?"":c.getString(3)).put("dur",c.getLong(4)/1000).put("add",c.getLong(5)).put("n",c.getInt(6)).put("y",c.getInt(7)).put("dir",f.substring(f.lastIndexOf('/')+1)).put("art","/art/"+id).put("url",ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id).toString())); } c.close(); } }catch(Throwable x){} Bus.emit("library",a); } }); }
+        a.put(new JSONObject().put("id","l:"+id).put("src","local").put("t",c.getString(1)).put("ar",ar).put("al",c.getString(3)==null?"":c.getString(3)).put("dur",c.getLong(4)/1000).put("add",c.getLong(5)).put("n",c.getInt(6)).put("y",c.getInt(7)).put("dir",f.substring(f.lastIndexOf('/')+1)).put("art","/art/"+id).put("url",ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id).toString())); } c.close(); } }catch(Throwable x){} String g=Net.sha(a.toString().getBytes(),"SHA-1"); if(sig!=null&&sig.equals(g)) Bus.emit("libsame",null); else try{ Bus.emit("library",new JSONObject().put("sig",g).put("a",a)); }catch(JSONException x){} } }); }
 
   final class Api {
     void ui(Runnable r){ runOnUiThread(r); }
     @JavascriptInterface public String info(){ try{ return new JSONObject().put("shell",Updater.SHELL).put("build",Updater.active(MainActivity.this)).put("ins",ins()).put("audio",granted()).put("sdk",Build.VERSION.SDK_INT).toString(); }catch(JSONException x){ return "{}"; } }
-    @JavascriptInterface public void booted(){ Updater.booted(MainActivity.this); ui(new Runnable(){ public void run(){ e.push(); } }); }
+    @JavascriptInterface public void booted(){ Updater.booted(MainActivity.this); push(); }
+    @JavascriptInterface public String slow(){ return Slow.text(); }
+    @JavascriptInterface public void askQueue(){ e.run("queue",new Runnable(){ public void run(){ Bus.emit("queue",new JSONArray(e.q)); e.push(); } }); }
+    @JavascriptInterface public void scanIf(final String sig){ if(granted()) MainActivity.this.scan(sig); }
     @JavascriptInterface public String queue(){ final String[] o={"[]"}; final java.util.concurrent.CountDownLatch l=new java.util.concurrent.CountDownLatch(1); e.h.post(new Runnable(){ public void run(){ o[0]=new JSONArray(e.q).toString(); l.countDown(); } }); try{ l.await(3,java.util.concurrent.TimeUnit.SECONDS); }catch(InterruptedException x){} return o[0]; }
-    @JavascriptInterface public void setQueue(final String j,final int i,final int pos,final boolean play){ ui(new Runnable(){ public void run(){ try{ e.setQueue(new JSONArray(j),i,pos,play); }catch(JSONException x){} } }); }
-    @JavascriptInterface public void updateQueue(final String j,final int i){ ui(new Runnable(){ public void run(){ try{ e.updateQueue(new JSONArray(j),i); }catch(JSONException x){} } }); }
-    @JavascriptInterface public void cmd(final String n,final double v){ ui(new Runnable(){ public void run(){ e.cmd(n,v); } }); }
-    @JavascriptInterface public void settings(final String j){ ui(new Runnable(){ public void run(){ try{ e.settings(new JSONObject(j)); }catch(JSONException x){} } }); }
+    @JavascriptInterface public void setQueue(final String j,final int i,final int pos,final boolean play){ e.run("setQueue",new Runnable(){ public void run(){ try{ e.setQueue(new JSONArray(j),i,pos,play); }catch(JSONException x){} } }); }
+    @JavascriptInterface public void updateQueue(final String j,final int i){ e.run("updateQueue",new Runnable(){ public void run(){ try{ e.updateQueue(new JSONArray(j),i); }catch(JSONException x){} } }); }
+    @JavascriptInterface public void cmd(final String n,final double v){ e.run(n,new Runnable(){ public void run(){ e.cmd(n,v); } }); }
+    @JavascriptInterface public void settings(final String j){ e.run("settings",new Runnable(){ public void run(){ try{ e.settings(new JSONObject(j)); }catch(JSONException x){} } }); }
     @JavascriptInterface public void scan(){ ui(new Runnable(){ public void run(){ if(granted()) MainActivity.this.scan(); else requestPermissions(new String[]{perm()},11); } }); }
     @JavascriptInterface public void appSettings(){ startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))); }
     @JavascriptInterface public void http(final int id,final String url){ Net.pool.execute(new Runnable(){ public void run(){ JSONObject r=new JSONObject(); try{ r.put("id",id); if(!url.startsWith("https://")) throw new IOException("https only"); r.put("body",new String(Net.get(url,6000000),"UTF-8")); }catch(Throwable x){ try{ r.put("err",String.valueOf(x.getMessage())); }catch(JSONException y){} } Bus.emit("http",r); } }); }

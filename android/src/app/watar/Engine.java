@@ -2,8 +2,8 @@ package app.watar;
 import android.app.*; import android.content.*; import android.graphics.Bitmap; import android.media.*; import android.media.audiofx.*; import android.media.session.*; import android.net.Uri; import android.net.wifi.WifiManager; import android.os.*; import java.io.*; import java.util.*; import org.json.*;
 final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener {
   private static Engine I; static synchronized Engine get(Context c){ if(I==null) I=new Engine(c.getApplicationContext()); return I; }
-  final Context c; final Core core; final Handler h=new Handler(Looper.getMainLooper()); final AudioManager am; final MediaSession ms; final int session;
-  List<JSONObject> q=new ArrayList<JSONObject>(); int qv; Bitmap art; String artKey=""; AudioFocusRequest fr; boolean hasFocus, resumeOnGain, ticking; long sleepAt; WifiManager.WifiLock wl; boolean noisyOn;
+  final Context c; final Core core; static final HandlerThread TH=new HandlerThread("watar-player",android.os.Process.THREAD_PRIORITY_AUDIO); static { TH.start(); } final Handler h=new Handler(TH.getLooper()); final AudioManager am; final MediaSession ms; final int session;
+  volatile List<JSONObject> q=new ArrayList<JSONObject>(); int qv, savedQv=-1; volatile Bitmap art; String artKey=""; AudioFocusRequest fr; boolean hasFocus, resumeOnGain, ticking; long sleepAt; WifiManager.WifiLock wl; boolean noisyOn;
   float[] eq=new float[10]; boolean eqOn; float pre; int bass; Object dp; Equalizer eqz; BassBoost bb;
   final AudioAttributes aa=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
   final BroadcastReceiver noisy=new BroadcastReceiver(){ public void onReceive(Context x,Intent i){ pause(); } };
@@ -14,7 +14,13 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
       public void onPlay(){ play(); } public void onPause(){ pause(); } public void onStop(){ pause(); } public void onSkipToNext(){ core.next(); after(); } public void onSkipToPrevious(){ core.prev(); after(); } public void onSeekTo(long p){ core.seek((int)p); } },h);
     ms.setSessionActivity(PendingIntent.getActivity(c,1,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE));
     try{ wl=((WifiManager)c.getSystemService(Context.WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"watar"); wl.setReferenceCounted(false); }catch(Throwable e){}
-    try{ File f=new File(c.getFilesDir(),"queue.json"); if(f.exists()){ JSONObject o=new JSONObject(new String(Net.bytes(new FileInputStream(f),20000000),"UTF-8")); JSONArray a=o.getJSONArray("q"); for(int i=0;i<a.length();i++) q.add(a.getJSONObject(i)); core.idx=Math.min(o.optInt("i"),q.size()-1); core.startPos=o.optInt("pos"); if(o.has("set")) settings(o.getJSONObject("set")); } }catch(Throwable e){ q.clear(); core.idx=-1; }
+    h.post(new Runnable(){ public void run(){ restore(); push(); } });
+  }
+  /** أي أمر من الشاشة بيتنفذ على خط المشغّل */
+  void run(final String name,final Runnable r){ h.post(new Runnable(){ public void run(){ long t=now(); try{ r.run(); }catch(Throwable e){ Slow.add("خطأ "+name+": "+e); } long d=now()-t; if(d>300) Slow.add("مشغّل "+name+" "+d+"ms"); } }); }
+  private static String read(File f) throws IOException { return new String(Net.bytes(new FileInputStream(f),20000000),"UTF-8"); }
+  private void restore(){
+    try{ File f=new File(c.getFilesDir(),"queue.json"), g=new File(c.getFilesDir(),"pos.json"); if(!f.exists()||q.size()>0) return; JSONObject o=new JSONObject(read(f)), p=g.exists()?new JSONObject(read(g)):o; JSONArray a=o.getJSONArray("q"); List<JSONObject> n=new ArrayList<JSONObject>(); for(int i=0;i<a.length();i++) n.add(a.getJSONObject(i)); q=n; int i=p.optInt("i"); String id=p.optString("id"); if(id.length()>0&&(i>=n.size()||!id.equals(n.get(i).optString("id")))){ i=0; for(int k=0;k<n.size();k++) if(id.equals(n.get(k).optString("id"))){ i=k; break; } } core.idx=Math.min(i,n.size()-1); core.startPos=p.optInt("pos"); savedQv=qv; if(p.has("set")) settings(p.getJSONObject("set")); }catch(Throwable e){ q=new ArrayList<JSONObject>(); core.idx=-1; }
     if(core.idx>=0) meta();
   }
   // ---------- Host
@@ -26,7 +32,7 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
   public void track(int i){ meta(); save(); }
   public void heard(int i,long ms){ JSONObject o=t(i); if(o==null||ms<15000) return; try{ JSONObject p=new JSONObject().put("t",System.currentTimeMillis()).put("ms",ms).put("track",o); FileWriter w=new FileWriter(new File(c.getFilesDir(),"plays.log"),true); w.write(p.toString()+"\n"); w.close(); Bus.emit("plays",null); }catch(Throwable e){} }
   public void failed(int i){ JSONObject o=t(i); Bus.emit("playerr",JSONObject.quote(o==null?"":o.optString("t"))); }
-  public void changed(){ playback(); push(); if(core.want) startTick(); PlayerService.refresh(c); }
+  public void changed(){ playback(); push(); if(core.want) startTick(); PlayerService.refresh(this); }
 
   final class MP implements Core.Deck, MediaPlayer.OnPreparedListener, MediaPlayer.OnCompletionListener, MediaPlayer.OnErrorListener {
     MediaPlayer m=new MediaPlayer(); boolean dead;
@@ -43,7 +49,7 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
     public int dur(){ try{ return m.getDuration(); }catch(Throwable e){ return 0; } }
     public void vol(float v){ try{ m.setVolume(v,v); }catch(Throwable e){} }
     public void chain(Core.Deck n){ try{ m.setNextMediaPlayer(n==null?null:((MP)n).m); }catch(Throwable e){} }
-    public void release(){ if(dead) return; dead=true; try{ m.reset(); }catch(Throwable e){} try{ m.release(); }catch(Throwable e){} }
+    public void release(){ if(dead) return; dead=true; final MediaPlayer x=m; try{ x.setOnPreparedListener(null); x.setOnCompletionListener(null); x.setOnErrorListener(null); x.setVolume(0f,0f); }catch(Throwable e){} REL.execute(new Runnable(){ public void run(){ try{ x.reset(); }catch(Throwable e){} try{ x.release(); }catch(Throwable e){} } }); }
   }
   // ---------- أوامر
   void setQueue(JSONArray a,int i,int pos,boolean play) throws JSONException { core.flush(); List<JSONObject> n=new ArrayList<JSONObject>(); for(int k=0;k<a.length();k++) n.add(a.getJSONObject(k)); q=n; qv++; core.errs=0; if(play&&!focus()) play=false; core.load(i,pos,play); after(); }
@@ -56,7 +62,7 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
     else if("seek".equals(n)) core.seek((int)v);
     else if("sleep".equals(n)){ core.setSleepEnd(v==-1); sleepAt=v>0?now()+(long)v:0; push(); if(v>0) startTick(); }
     after(); }
-  void after(){ playback(); push(); if(core.want) startTick(); lock(); PlayerService.refresh(c); }
+  void after(){ playback(); push(); if(core.want) startTick(); lock(); PlayerService.refresh(this); }
   JSONObject set;
   void settings(JSONObject s){ set=s; core.setRepeat(s.optInt("repeat")); core.setXf(s.optInt("xf")*1000); core.setSpeed((float)s.optDouble("speed",1)); eqOn=s.optBoolean("eqOn"); JSONArray e=s.optJSONArray("eq"); for(int i=0;i<10;i++) eq[i]=e==null?0:(float)e.optDouble(i,0); pre=(float)s.optDouble("pre",0); bass=s.optInt("bass"); fx(); save(); }
   void fx(){
@@ -75,7 +81,7 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
   boolean focus(){ if(hasFocus) return true; if(fr==null) fr=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(aa).setOnAudioFocusChangeListener(this,h).build(); hasFocus=am.requestAudioFocus(fr)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED; return hasFocus; }
   public void onAudioFocusChange(int f){ if(f==AudioManager.AUDIOFOCUS_LOSS){ hasFocus=false; pause(); } else if(f==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){ boolean w=core.want; pause(); resumeOnGain=w; } else if(f==AudioManager.AUDIOFOCUS_GAIN){ hasFocus=true; if(resumeOnGain){ resumeOnGain=false; play(); } } }
   void lock(){ try{ JSONObject o=t(core.idx); boolean net=core.want&&o!=null&&o.optString("url").startsWith("http"); if(net) wl.acquire(); else wl.release(); }catch(Throwable e){}
-    try{ if(core.want&&!noisyOn){ c.registerReceiver(noisy,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); noisyOn=true; } else if(!core.want&&noisyOn){ c.unregisterReceiver(noisy); noisyOn=false; } }catch(Throwable e){} }
+    try{ if(core.want&&!noisyOn){ c.registerReceiver(noisy,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),null,h); noisyOn=true; } else if(!core.want&&noisyOn){ c.unregisterReceiver(noisy); noisyOn=false; } }catch(Throwable e){} }
   final Runnable tick=new Runnable(){ int n; public void run(){ core.tick(); if(sleepAt>0&&now()>=sleepAt){ sleepAt=0; pause(); } if(++n%4==0||core.fading()) push(); if(n%40==0) save(); if(core.want||sleepAt>0) h.postDelayed(this,core.fading()?40:250); else ticking=false; } };
   void startTick(){ if(!ticking){ ticking=true; h.postDelayed(tick,250); } }
   // ---------- الحالة
@@ -85,7 +91,11 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
     ms.setPlaybackState(new PlaybackState.Builder().setActions(ac).setState(st,core.pos(),core.want?core.speed:0f).build()); if(core.want&&!ms.isActive()) ms.setActive(true); if(core.ready&&core.dur()!=metaDur) setMeta(); }
   int metaDur=-1;
   void setMeta(){ JSONObject o=t(core.idx); if(o==null) return; metaDur=core.dur(); long d=live(core.idx)?-1:metaDur>0?metaDur:o.optLong("dur")*1000; MediaMetadata.Builder b=new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,o.optString("t")).putString(MediaMetadata.METADATA_KEY_ARTIST,o.optString("ar")).putString(MediaMetadata.METADATA_KEY_ALBUM,o.optString("al")).putLong(MediaMetadata.METADATA_KEY_DURATION,d); if(art!=null) b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,art); ms.setMetadata(b.build()); }
-  void meta(){ JSONObject o=t(core.idx); if(o==null) return; final String a=o.optString("art"); metaDur=-1; if(!a.equals(artKey)){ artKey=a; art=null; Net.pool.execute(new Runnable(){ public void run(){ final Bitmap b=Art.load(c,a); h.post(new Runnable(){ public void run(){ if(a.equals(artKey)){ art=b; setMeta(); PlayerService.refresh(c); } } }); } }); } setMeta(); }
-  void save(){ try{ JSONArray a=new JSONArray(); int from=q.size()>1500?Math.max(0,Math.min(core.idx-200,q.size()-1500)):0, to=Math.min(q.size(),from+1500); for(int i=from;i<to;i++) a.put(q.get(i)); final String s=new JSONObject().put("q",a).put("i",core.idx-from).put("pos",live(core.idx)?0:core.pos()).put("set",set==null?new JSONObject():set).toString(); IO.execute(new Runnable(){ public void run(){ try{ File f=new File(c.getFilesDir(),"queue.json"), t=new File(c.getFilesDir(),"queue.tmp"); FileOutputStream o=new FileOutputStream(t); o.write(s.getBytes("UTF-8")); o.close(); t.renameTo(f); }catch(Throwable e){} } }); }catch(Throwable e){} }
+  void meta(){ JSONObject o=t(core.idx); if(o==null) return; final String a=o.optString("art"); metaDur=-1; if(!a.equals(artKey)){ artKey=a; art=null; Net.pool.execute(new Runnable(){ public void run(){ final Bitmap b=Art.load(c,a); h.post(new Runnable(){ public void run(){ if(a.equals(artKey)){ art=b; setMeta(); PlayerService.refresh(Engine.this); } } }); } }); } setMeta(); }
+  /** القائمة تتكتب بس لما تتغير، والمكان لوحده في ملف صغير، وكله بعيد عن المشغّل */
+  void save(){ final List<JSONObject> l=q; final boolean full=savedQv!=qv; savedQv=qv; final int i=core.idx; final int p=live(i)?0:core.pos(); final JSONObject o=t(i), st=set;
+    IO.execute(new Runnable(){ public void run(){ try{ if(full){ JSONArray a=new JSONArray(); for(JSONObject x:l) a.put(x); write("queue.json",new JSONObject().put("q",a).toString()); } write("pos.json",new JSONObject().put("i",i).put("id",o==null?"":o.optString("id")).put("pos",p).put("set",st==null?new JSONObject():st).toString()); }catch(Throwable e){} } }); }
+  void write(String n,String s) throws IOException { File f=new File(c.getFilesDir(),n), t=new File(c.getFilesDir(),n+".tmp"); FileOutputStream o=new FileOutputStream(t); try{ o.write(s.getBytes("UTF-8")); } finally{ o.close(); } t.renameTo(f); }
+  static final java.util.concurrent.ExecutorService REL=java.util.concurrent.Executors.newCachedThreadPool();
   static final java.util.concurrent.ExecutorService IO=java.util.concurrent.Executors.newSingleThreadExecutor();
 }

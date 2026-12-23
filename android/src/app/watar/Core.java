@@ -5,8 +5,8 @@ final class Core {
   interface Host { Deck open(int index); int size(); boolean live(int index); void changed(); void track(int idx); void heard(int idx, long ms); void failed(int idx); long now(); }
   static final int OFF=0, ALL=1, ONE=2;
   final Host h; Deck cur, next, old;
-  boolean ready, nextReady, want, chained, nextFailed, sleepEnd;
-  int idx=-1, nextIdx=-1, startPos, repeat=OFF, xf, errs; float speed=1f;
+  volatile boolean want; boolean ready, nextReady, chained, nextFailed, sleepEnd;
+  volatile int idx=-1; int nextIdx=-1, startPos, repeat=OFF, xf, errs; float speed=1f;
   long fadeAt, fadeLen, heard, last;
   Core(Host h){ this.h=h; }
 
