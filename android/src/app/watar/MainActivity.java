@@ -5,7 +5,7 @@ public class MainActivity extends Activity {
   protected void onCreate(Bundle b){
     super.onCreate(b); e=Engine.get(this); final Window win=getWindow(); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
     win.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); if(Build.VERSION.SDK_INT>=29) win.setNavigationBarContrastEnforced(false);
-    root=new FrameLayout(this); root.setBackgroundColor(0xFF140E19); w=new WebView(this); w.setBackgroundColor(0xFF140E19); root.addView(w,new FrameLayout.LayoutParams(-1,-1)); setContentView(root);
+    root=new FrameLayout(this); root.setBackgroundColor(0xFF000000); w=new WebView(this); w.setBackgroundColor(0xFF000000); root.addView(w,new FrameLayout.LayoutParams(-1,-1)); setContentView(root);
     root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener(){ public WindowInsets onApplyWindowInsets(View v,WindowInsets i){ float d=getResources().getDisplayMetrics().density; int bt=i.getSystemWindowInsetBottom(); boolean kb=bt>120*d; root.setPadding(0,0,0,kb?bt:0); insT=i.getSystemWindowInsetTop()/d; insB=kb?0:bt/d; Bus.emit("insets",ins()); return i.consumeSystemWindowInsets(); } });
     WebSettings s=w.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMediaPlaybackRequiresUserGesture(false); s.setTextZoom(100); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); w.setOverScrollMode(View.OVER_SCROLL_NEVER);
     w.addJavascriptInterface(new Api(),"N");
