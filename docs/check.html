@@ -1,5 +1,5 @@
 <!DOCTYPE html><meta charset="utf-8"><title>check</title><pre id="o" style="white-space:pre-wrap"></pre><script>
-const Q=["قصص رعب","رعب مصري","قصص رعب مصرية","رعب بالعامية المصرية","حكايات رعب","رعب احمد يونس","كلام معلمين احمد يونس","قصص جن","عراب الجن","كاسيت الرعب","ما وراء الطبيعة","احمد خالد توفيق","قصص رعب حقيقية","horror stories arabic","egyptian horror","حواديت رعب","روايات رعب مسموعة","مسلسل رعب اذاعي","بيت الرعب","ساعة رعب","عفاريت","قصص مرعبة","جرائم مصرية","دراما رعب"];
+const Q=["Juicy رعب","رعب جوسي","العتمة","قشعريرة","الآخرون","حنتيرة","نادر فودة","بعد الان رعب","ممكوس","قصص غريبة مسموعة","ملفات سرية","سهرة رعب","رعب نص الليل","احمد يونس","يونس 9090","مرعب","اساطير مصرية","بيوت مسكونة","حكايات الجن","روايات احمد خالد توفيق","سفاحين","جريمة مصرية","حكاوي رعب","قصص قبل النوم رعب","ghost stories egypt"];
 const o=document.getElementById('o'),w=ms=>new Promise(f=>setTimeout(f,ms)),J=u=>fetch(u).then(r=>r.json());let L=[];const put=s=>{L.push(s);o.textContent=L.join('\n')};
 const play=u=>new Promise(f=>{const a=new Audio();a.preload='metadata';const t=setTimeout(()=>{a.src='';f('TIMEOUT')},15000);a.onloadedmetadata=()=>{clearTimeout(t);f('ok'+Math.round(a.duration/60)+'m');a.src=''};a.onerror=()=>{clearTimeout(t);f('FAIL '+u.split('/')[2])};a.src=u});
 (async()=>{const h=location.hash.slice(1);
