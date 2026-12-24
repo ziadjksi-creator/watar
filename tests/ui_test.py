@@ -17,13 +17,14 @@ def route(r):
     if offline['v']: return r.abort()
     j=lambda d:r.fulfill(json=d,headers=H)
     if 'img.test' in u or 'services/img' in u:
-        i=int(re.search(r'(\d+)',u.split('test/')[-1].split('_')[-1]).group(1)); return r.fulfill(body=png([(200,70,60),(40,120,170),(210,150,40),(70,150,90),(130,70,170)][i%5]),content_type='image/png',headers=H)
+        i=int((re.search(r'(\d+)',u.split('test/')[-1].split('_')[-1]) or re.search('()(1)','1')).group(1) or len(u)); return r.fulfill(body=png([(200,70,60),(40,120,170),(210,150,40),(70,150,90),(130,70,170)][i%5]),content_type='image/png',headers=H)
     if '/stream?' in u or 'radio.test' in u or '/download/' in u: return r.fulfill(body=W,content_type='audio/wav',headers={**H,'accept-ranges':'bytes'})
     if 'api.audius.co' in u: return j({'data':au})
     if 'radio-browser' in u:
         if '//de1.' in u: return r.fulfill(status=503)
         return j(rb)
     if 'advancedsearch' in u: return j({'response':{'docs':ia}})
+    if '/metadata/dracula' in u: return j({'result':[{'name':f'dr_{i:02d}_64kb.mp3','format':'64Kbps MP3','length':'33:%02d'%i,'title':f'Chapter {i}'} for i in (2,1)]+[{'name':f'dr_{i:02d}.mp3','format':'VBR MP3','length':'1980'} for i in (1,2)]})
     if '/metadata/' in u: return j({'result':[{'name':'x.flac'},{'name':'Song A.mp3','format':'VBR MP3','length':'40.1'}]})
     if 'itunes.apple.com' in u:
         pn=['حكايات زمان','بودكاست التاريخ','Learn English Daily','قهوة وكتاب']
@@ -99,11 +100,11 @@ with sync_playwright() as p:
     N=lambda:g.evaluate("[...document.querySelectorAll('#nav button')].map(b=>b.dataset.x).join()")
     def drag(i,n):
         q=g.locator('#ll .gh').nth(i).bounding_box(); x,y=q['x']+20,q['y']+20; g.mouse.move(x,y); g.mouse.down(); g.mouse.move(x,y+n*62/2,steps=4); g.mouse.move(x,y+n*62,steps=4); g.mouse.up(); g.wait_for_timeout(150)
-    drag(4,-3); ok(N()=='home,lib,search,pod,radio','drag moves nav icon '+N()); g.locator('[data-a=laysw]').nth(3).click(); g.wait_for_timeout(100); ok(N()=='home,lib,search,pod','hide nav icon '+N()); shot('30-layout')
+    drag(5,-4); ok(N()=='home,lib,search,pod,book,radio','drag moves nav icon '+N()); g.locator('[data-a=laysw]').nth(4).click(); g.wait_for_timeout(100); ok(N()=='home,lib,search,pod,book','hide nav icon '+N()); shot('30-layout')
     A('layg','ext'); g.wait_for_timeout(100); drag(4,-4); ok(g.evaluate("$('.ext').firstElementChild.dataset.a")=='car','player buttons reorder'); shot('31-ext')
     A('layg','home'); g.wait_for_timeout(100); drag(5,-5); g.locator('[data-a=laysw]').nth(2).click(); g.wait_for_timeout(100); shot('32-homelay'); A('tab','home'); g.wait_for_timeout(600); ok(g.evaluate("$('.big2').nextElementSibling.id")=='s7' and g.locator('.quick').count()==0,'home sections follow order, hidden one gone')
-    g.reload(); g.wait_for_timeout(900); ok(N()=='home,lib,search,pod' and g.evaluate("$('.ext').firstElementChild.dataset.a")=='car','order kept after restart')
-    A('settings'); A('layout'); A('layg','nav'); g.wait_for_timeout(100); A('layreset'); g.wait_for_timeout(100); ok(N()=='home,search,pod,radio,lib','reset'); g.locator('#toast button').click(); g.wait_for_timeout(100); ok(N()=='home,lib,search,pod','reset can be undone')
+    g.reload(); g.wait_for_timeout(900); ok(N()=='home,lib,search,pod,book' and g.evaluate("$('.ext').firstElementChild.dataset.a")=='car','order kept after restart')
+    A('settings'); A('layout'); A('layg','nav'); g.wait_for_timeout(100); A('layreset'); g.wait_for_timeout(100); ok(N()=='home,search,pod,book,radio,lib','reset'); g.locator('#toast button').click(); g.wait_for_timeout(100); ok(N()=='home,lib,search,pod,book','reset can be undone')
     A('tab','home'); g.wait_for_timeout(100); nb=g.locator('#nav').bounding_box(); g.mouse.move(nb['x']+nb['width']/2,nb['y']+25); g.mouse.down(); g.wait_for_timeout(750); g.mouse.up(); g.wait_for_timeout(150); ok(g.locator('#ll').count()==1 and g.evaluate('tab')=='home','long press on bar opens editor')
     g.evaluate("for(const k in localStorage)if(k.startsWith('w.c.')){const o=JSON.parse(localStorage[k]);o.at-=2e8;localStorage[k]=JSON.stringify(o)}"); t0=g.evaluate("(async()=>{const a=performance.now();const v=await trend();return [v.length,performance.now()-a]})()"); ok(t0[0]>5 and t0[1]<40,'old cache shows instantly '+str(t0))
     # ---- 1.5.0
@@ -137,20 +138,26 @@ with sync_playwright() as p:
     A('settings'); g.wait_for_timeout(100); A('frz'); ok(g.evaluate("LOG.some(x=>x.startsWith('share:وتر'))"),'slow report shares')
     sm=g.evaluate("[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&!b.getAttribute('aria-label')&&!b.textContent.trim()).length"); ok(sm==0,'every button is labelled '+str(g.evaluate("[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&!b.getAttribute('aria-label')&&!b.textContent.trim()).map(b=>b.outerHTML.slice(0,90)).slice(0,3)")))
     # ---- 1.7.0
-    A('tab','pod'); A('pc','all'); g.wait_for_timeout(500); ok(g.locator('#pg h2').count()==13 and g.locator('#pg .tile').count()>100,'12 podcast fields + mine '+str(g.locator('#pg h2').count())+'/'+str(g.locator('#pg .tile').count())); shot('50-fields')
+    A('tab','pod'); A('pc','all'); g.wait_for_timeout(500); ok(g.locator('#pg h2').count()==14 and g.locator('#pg .tile').count()>100,'13 podcast fields + mine '+str(g.locator('#pg h2').count())+'/'+str(g.locator('#pg .tile').count())); shot('50-fields')
     ok(g.evaluate("(()=>{const a=PODS.flatMap(c=>c[3].map(p=>p[0]));return new Set(a).size===a.length&&PODS.every(c=>IC?IC[c[1]]!==undefined:true)})()") if g.evaluate("typeof IC")!='undefined' else True,'no podcast listed twice')
     A('pc','fun'); g.wait_for_timeout(300); ok(g.locator('#pg .tile').count()==10,'one field'); shot('51-fun')
     A('pc','talk'); g.wait_for_timeout(200); g.locator('#pg [data-a=ytq]').first.click(); g.wait_for_timeout(150); ok('youtube.com' in str(g.evaluate("LOG.filter(x=>/openUrl/.test(x)).pop()")),'youtube-only opens youtube '+str(g.evaluate("LOG.slice(-1)")))
     g.locator('#pg [data-a=show]').first.click(); g.wait_for_timeout(500); f0=g.inner_text('.ll .row .t >> nth=0'); A('eporder'); g.wait_for_timeout(300); ok(g.inner_text('.ll .row .t >> nth=0')!=f0,'oldest first'); shot('52-show')
-    A('tab','pod'); A('tab','pod'); A('layout','pod'); g.wait_for_timeout(150); g.locator('[data-a=laysw]').nth(0).click(); g.wait_for_timeout(100); g.evaluate('back()'); g.wait_for_timeout(200); A('pc','all'); g.wait_for_timeout(300); ok(g.locator('#pg h2').count()==12,'hidden field gone')
+    A('tab','pod'); A('tab','pod'); A('layout','pod'); g.wait_for_timeout(150); g.locator('[data-a=laysw]').nth(0).click(); g.wait_for_timeout(100); g.evaluate('back()'); g.wait_for_timeout(200); A('pc','all'); g.wait_for_timeout(300); ok(g.locator('#pg h2').count()==13,'hidden field gone')
     A('tab','lib'); A('tab','lib'); A('ls','main'); g.wait_for_timeout(200); shot('53-lib'); f0=g.inner_text('#lb .t >> nth=0'); g.locator('[aria-label="خصّص مكتبتي"]').click(); g.wait_for_timeout(200); drag(5,-5); g.locator('[data-a=laysw]').nth(1).click(); g.wait_for_timeout(100); shot('54-liblay'); g.evaluate('back()'); g.wait_for_timeout(200); ok('التحميلات' in g.inner_text('#lb .t >> nth=0') and f0 not in tx('#lb').split('\n'),'library reordered and item hidden')
     A('libview'); g.wait_for_timeout(200); shot('55-libgrid'); ok(g.locator('#lb .grid .tile').count()>4,'library grid'); A('ls','albums'); g.wait_for_timeout(300); shot('56-albgrid'); A('libview'); g.wait_for_timeout(100)
     A('layout','seg'); g.wait_for_timeout(150); drag(1,-1); g.evaluate('back()'); g.reload(); g.wait_for_timeout(900); g.evaluate('lib.length||N.scan()'); A('tab','lib'); g.wait_for_timeout(300); ok(g.locator('#lq').count()==1,'library opens on my first tab')
     g.evaluate("pls=[{id:'pa',name:'ألف',tracks:[]},{id:'pb',name:'باء',tracks:[]},...pls];savePls()"); A('layout','pls'); g.wait_for_timeout(150); drag(1,-1); ok(g.evaluate("pls[0].id")=='pb','playlists reorder'); shot('57-plsorder')
+    # ---- 1.8.0
+    g.evaluate("set.lay=Object.assign({},set.lay);delete set.lay.pod"); A('tab','pod'); A('pc','egh'); g.wait_for_timeout(300); ok(g.locator('#pg .tile').count()==8,'egyptian horror field'); shot('70-egh'); g.evaluate('__back()'); g.wait_for_timeout(200); ok(g.evaluate("tab==='pod'&&here().c==='all'"),'back from a field returns to all fields'); g.evaluate('__back()'); g.wait_for_timeout(200); ok(g.evaluate("tab")=='home','second back goes home')
+    calls.clear(); g.evaluate("window.HB=0;for(const k in localStorage)if(/w.c.(ne|ep)/.test(k))localStorage.removeItem(k);render()"); g.wait_for_timeout(700); E=[u for u in calls if 'podcastEpisode' in u]; ok(E and all('limit=4' in u for u in E),'home asks for few episodes only '+str(len(E)))
+    A('tab','book'); g.wait_for_timeout(500); ok(g.locator('#pg h2').count()==8 and g.locator('#pg .tile').count()>50,'books by section '+str(g.locator('#pg .tile').count())); shot('71-books'); A('pc','horror'); g.wait_for_timeout(300); shot('72-bookhorror')
+    g.locator('#pg [data-x="ia:dracula_1006_librivox"]').click(); g.wait_for_timeout(600); ok(g.locator('.ll .row').count()==2 and g.locator('[data-a=yt]').count()==0,'book chapters '+str(g.locator('.ll .row').count())); shot('73-book'); g.locator('.ll .row .m').nth(1).click(); g.wait_for_timeout(400); ok(g.evaluate("cur().id.startsWith('b:dracula')&&cur().url.includes('/download/dracula_1006_librivox/')&&longT(cur())") ,'chapter plays and keeps its place '+str(g.evaluate("[cur().id,cur().dur]"))); g.locator('[data-a=sub]').click(); g.wait_for_timeout(200)
+    A('tab','book'); A('pc','all'); g.wait_for_timeout(300); ok('كتبي' in tx('#pg h2 >> nth=0'),'my books shelf'); g.fill('#pq','sherlock'); g.wait_for_timeout(900); ok(g.locator('#pg .tile').count()>=3,'book search '+str(g.locator('#pg .tile').count())); g.fill('#pq',''); g.evaluate("subs=subs.filter(p=>!p.id.startsWith('ia:'));LS.s('subs',subs)")
     A('settings'); A('sizes'); g.wait_for_timeout(200); g.evaluate("for(const[k,v]of[['fs',140],['is',140]]){const e=$('#'+k);e.value=v;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}"); g.wait_for_timeout(200); shot('58-sizes'); ok(g.evaluate("getComputedStyle($('.pvw .t')).fontSize")=='20.3px','font grows live '+g.evaluate("getComputedStyle($('.pvw .t')).fontSize"))
     g.reload(); g.wait_for_timeout(900); ok(g.evaluate("getComputedStyle(document.body).fontSize")=='19.6px','size kept after restart'); g.evaluate('lib.length||N.scan()'); g.wait_for_timeout(300)
     def over(): return g.evaluate("(()=>{const w=document.documentElement.clientWidth;return [...document.querySelectorAll('#view *,#nav *,#pl.show *,.ext *')].filter(e=>e.offsetParent&&!e.closest('.hs,.chips,.gen,.mix')&&!e.matches('svg *')&&(b=>b.width&&(b.right>w+1||b.left<-1))(e.getBoundingClientRect())).map(e=>e.className||e.tagName).slice(0,4)})()")
-    for t in ['home','pod','lib','radio','search']:
+    for t in ['home','pod','book','lib','radio','search']:
         A('tab',t); g.wait_for_timeout(500); shot('59-big-'+t); o=over(); ok(not o,'fits at biggest size: '+t+' '+str(o))
     A('settings'); g.wait_for_timeout(200); shot('60-bigset'); ok(not over(),'settings fit'); g.evaluate("playList(lib,0,'x')"); g.wait_for_timeout(300); g.evaluate('openPl()'); g.wait_for_timeout(600); shot('61-bigpl'); ok(not over() and g.evaluate("$('.ext').getBoundingClientRect().bottom<=innerHeight"),'player fits at biggest size '+str(over())); g.evaluate('closePl()'); g.wait_for_timeout(300)
     A('size','0.88,0.88'); A('tab','home'); g.wait_for_timeout(300); shot('62-small'); ok(g.evaluate("getComputedStyle(document.body).fontSize")=='12.32px','small preset'); A('size','1,1')
