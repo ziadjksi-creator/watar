@@ -1,6 +1,7 @@
 """نسمع سوا: موبايلين وهميين، ساعتهم مختلفة وتحميلهم مختلف، على خادم رسايل محلي (8790). لازم docs على 8791."""
 src=open('/home/claude/watar/tests/ui_test.py').read().split('with sync_playwright()')[0]; exec(src)
 exec(open('/home/claude/watar/tests/yt_test.py').read().split('\nwith sync_playwright()')[0].split('exec(src)',1)[1])
+import time
 SONG=os.urandom(3_300_017)
 NAT='''(()=>{const RD=Date.now.bind(Date);window.RD=RD;const SK=%d,LAT=%d;Date.now=()=>RD()+SK;window.PBROKERS=['ws://127.0.0.1:8790'];const LIB=%s;let q=[],s={i:-1,id:'',pos:0,dur:0,play:false,buf:false,sleep:0,qv:0},t0=0,tk=0;window.LOG=[];window.FILES={};window.STALL=0;
 const np=()=>s.play&&!s.buf?s.pos+RD()-t0:s.pos;window.NPOS=()=>({p:np(),r:RD(),play:s.play&&!s.buf,id:s.id,want:s.play});
@@ -43,6 +44,12 @@ with sync_playwright() as p:
     W(3000); ok(B.evaluate('Q.length')==2 and not B.evaluate("LOG.some(x=>x.startsWith('MISSING'))"),'اللي بعدها اتجهّزت قبل دورها'); B.screenshot(path=SH+'p3.png')
     A.evaluate("st.pos=196000;stAt=performance.now();P.cmd('seek',196000)"); W(9000); same('آخر الأغنية: دخلوا اللي بعدها سوا',500,3000); ok(B.evaluate("cur().t")=='تانية','الأغنية الصح')
     W(1500);     B.evaluate("playList(lib.filter(t=>t.id==='l:78'),0,'x')"); same('ب بعت أغنيته لأ',400,11000); ok(A.evaluate("cur().t")=='بتاعة ب','وصلت أ')
+    # الشبكة مانعة المباشر: الطريق الاحتياطي، مع ضياع ربع الحتت
+    for g in(A,B): g.evaluate("for(const f in G.pc)gDrop(f);window.RTCPeerConnection=class extends EventTarget{createDataChannel(){return{}}async setLocalDescription(){this.localDescription={sdp:'x'}}async setRemoteDescription(){}get iceGatheringState(){return'complete'}close(){}};gServe=(o=>{const s=gServe;let k=0;return x=>{if(++k%4===0)return;return s(x)}})();0")
+    B.evaluate("FILES={};G.files={}"); n=len(songs); A.evaluate("playList([lib[2],lib[0]],0,'x')"); t0=time.time()
+    while time.time()-t0<70 and B.evaluate("(FILES['p:'+Object.keys(G.peers)[0]+':l:3']||'').length")!=len(SONG): W(500)
+    import hashlib; h=lambda k:hashlib.sha1(B.evaluate("k=>btoa(FILES['p:'+Object.keys(G.peers)[0]+':'+k]||'')",k).encode()).hexdigest(); ref=hashlib.sha1(__import__('base64').b64encode(SONG)).hexdigest()
+    ok(h('l:3')==ref,f'مباشر ممنوع: الملف وصل سليم بايت بايت ({time.time()-t0:.0f}ث)'); same('وبدأوا سوا',400,3500); W(30000); ok(h('l:1')==ref,'اللي بعدها وصلت كمان من الطريق الاحتياطي'); ok(A.evaluate('Object.keys(G.tx).length')==0 and B.evaluate('Object.keys(G.rx).length')==0,'مفيش بواقي')
     # يوتيوب
     A.evaluate("go({v:'gym'})"); W(300); A.evaluate("act('gs',undefined,document.querySelector('[data-n=\"Stronger\"]'))"); W(3500); ok(B.evaluate("Y.on&&Y.q[Y.i].t")=='Stronger' and not B.evaluate('st.play'),'فيديو يوتيوب بيفتح عند التاني'); W(4000); d=A.evaluate('yPos()')-B.evaluate('yPos()'); ok(abs(d)<1300,f'الفيديو متزامن {d:.0f}ms'); B.evaluate("ytStep(1)"); W(2500); ok(A.evaluate("Y.q[Y.i].t")=='Power','تغيير الفيديو'); W(1500); A.evaluate("act('ypp')"); W(1500); ok(B.evaluate('Y.s')==2 and A.evaluate('Y.s')==2,'وقفة الفيديو'); W(2500); ok(B.evaluate('Y.s')==2,'فضل واقف')
     A.evaluate("playList(mapAu(%s).map(t=>({...t,dur:200})),2,'x')"%json.dumps(au[:6])); same('رجعوا من الفيديو لأغنية',500,9000); ok(not B.evaluate('Y.on'),'الفيديو اتقفل عنده')
