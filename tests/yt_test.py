@@ -1,0 +1,30 @@
+"""مشغّل يوتيوب جوه التطبيق، بمشغّل يوتيوب وهمي. لازم docs على 8791."""
+src=open('/home/claude/watar/tests/ui_test.py').read().split('with sync_playwright()')[0]; exec(src)
+API='''window.YT={Player:function(id,o){const p=this;let v='',l=null;window.__p=p;p.log=[];const S=s=>o.events.onStateChange({data:s});p.getVideoData=()=>({title:l?'حلقة':'T '+v,video_id:v});p.loadVideoById=x=>{v=x;l=null;p.log.push('load '+x);setTimeout(()=>{if((window.BAD||[]).includes(x)||window.ALLBAD)o.events.onError({data:150});else{S(3);S(1)}},60)};p.loadPlaylist=x=>{l=x;p.log.push('list '+x.list);setTimeout(()=>S(1),60)};p.playVideo=()=>S(1);p.pauseVideo=()=>{p.log.push('pause');S(2)};p.nextVideo=()=>p.log.push('next');p.previousVideo=()=>{};p.end=()=>S(0);setTimeout(()=>o.events.onReady(),80)}};setTimeout(()=>onYouTubeIframeAPIReady(),20);'''
+def rt(r):
+    u=r.request.url
+    if u.endswith('/watar/yt.html'): return r.fulfill(body=open('/home/claude/watar/docs/yt.html').read(),content_type='text/html')
+    if 'iframe_api' in u: return r.fulfill(body=API,content_type='text/javascript')
+    return r.continue_() if '127.0.0.1' in u else route(r)
+with sync_playwright() as p:
+    b=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']); c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True,locale='ar-EG'); c.route('**/*',rt); g=c.new_page(); errs=[]; g.on('pageerror',lambda e:errs.append(str(e)))
+    g.add_init_script(MOCK%'[]'); g.goto('http://127.0.0.1:8791/index.html'); g.wait_for_timeout(700)
+    g.evaluate("window.OU=[];NA.openUrl=u=>OU.push(u);0"); E=g.evaluate; W=lambda t=400:g.wait_for_timeout(t)
+    fr=lambda:[f for f in g.frames if 'yt.html' in f.url][0]; tap=lambda n:g.locator(f'[data-a=gs][data-n="{n}"]').first.tap()
+    E("go({v:'gym'})"); W(); tap('Stronger'); W(900)
+    print(E('[Y.s,OU,st.play]')); ok(E('Y.s')==1 and E('OU.length')==0,'أغنية بتشتغل جوه من غير صفحة خارجية'); ok(E("$('#yn').textContent")=='Stronger','الاسم صح')
+    r=E("(()=>{const r=$('#ytf').getBoundingClientRect();return [r.width,r.height]})()"); ok(r[0]>=200 and r[1]>=200,f'مقاس الفيديو {r}'); g.screenshot(path=SH+'yt_full.png')
+    fr().evaluate("__p.end()"); W(); ok(E("$('#yn').textContent")=='Power','التالي لوحده')
+    g.locator('#ypp').tap(); W(150); ok(E("Y.s")==2,'وقفة'); g.locator('#ypp').tap(); W(150); ok(E("Y.s")==1,'تشغيل')
+    fr().evaluate("window.BAD=['fGx6K90TmCI']"); g.locator('#yl .row').nth(5).tap(); W(); ok(E("Y.s")==1 and fr().evaluate("__p.log.at(-1)")=='load 36EBd2Q4-gg','نسخة بديلة لو الأولى مقفولة')
+    fr().evaluate("window.BAD=['_1oO4wzPCmE','DLlF2FMv968']"); g.locator('#yl .row').nth(6).tap(); W(700); ok(E("$('#yn').textContent")=='SICKO MODE','بيعدّي المقفولة خالص')
+    fr().evaluate("window.ALLBAD=1"); g.locator('#yl .row').nth(1).tap(); W(1800); n=fr().evaluate("__p.log.length"); W(800); ok(fr().evaluate("__p.log.length")==n,'مفيش لف للأبد'); fr().evaluate("window.ALLBAD=0"); g.locator('#yl .row').nth(1).tap(); W()
+    f=fr(); ok(E("__back()") and E("$('#yt').classList.contains('dock')") and E("Y.s")==1,'رجوع بيصغّر والأغنية شغالة'); print(E("document.elementFromPoint(195,800).outerHTML.slice(0,200)")); W(300); ok(E("document.elementFromPoint(195,800).closest('#nav')!=null"),'التنقل ظاهر'); W(4000); g.screenshot(path=SH+'yt_dock.png')
+    r=E("(()=>{const r=$('#ytf').getBoundingClientRect();return [r.width,r.height]})()"); ok(r[1]>=200,f'المصغّر {r}')
+    E("act('tab','lib')"); W(); ok(fr()==f and E("Y.s")==1,'التنقل ما قطعش الأغنية'); g.locator('#yt [data-a=ymin]').tap(); W(150); ok(not E("$('#yt').classList.contains('dock')"),'تكبير')
+    g.set_viewport_size({'width':800,'height':380}); W(); g.screenshot(path=SH+'yt_land.png'); r=E("(()=>{const r=$('#ytf').getBoundingClientRect(),b=$('#ypp').getBoundingClientRect();return [r.width,r.height,b.bottom]})()"); ok(r[1]>=200 and r[2]<380,f'بالعرض {r}'); g.set_viewport_size({'width':390,'height':844})
+    W(1600); E("playList(mapAu(%s),0,'x')"%json.dumps(au[:3])); W(700); ok(not E("Y.on") and E("st.play"),'أغنية عادية بتقفل الفيديو')
+    E("act('tab','home');go({v:'gym'})"); W(); tap('نمبر وان'); W(900); ok(E("Y.s")==1 and not E("st.play"),'الفيديو بيوقّف الأغنية العادية'); g.locator('#yt [data-a=yx]').tap(); W(150); ok(not E("Y.on") and E("$('#ytf').children.length")==0,'قفل')
+    E("ytPlay([{t:'المخبر الاقتصادي',ar:'x',list:YC['المخبر الاقتصادي']}],0,'بودكاست')"); W(900); ok(fr().evaluate("__p.log[0]").startswith('list UU') and E("$('#yn').textContent")=='حلقة','بودكاست بالقايمة'); E("ytStop()")
+    miss=E("GS.flatMap(g=>g[1]).filter(s=>!(YV[s[1]]||'').split(' ').every(x=>/^[\\w-]{11}$/.test(x))).map(s=>s[1])"); ok(not miss,f'كل الأغاني ليها فيديو {miss}'); ok(not errs,f'أخطاء {errs}'); b.close()
+print('ALL PASS' if not fails else 'FAILED',fails)

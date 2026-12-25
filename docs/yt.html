@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="robots" content="noindex"><title>وتر</title><style>html,body,#p{margin:0;width:100%;height:100%;background:#000;overflow:hidden;border:0}iframe{display:block;border:0}</style></head><body><div id="p"></div><script>
+/* مشغّل يوتيوب الرسمي جوه وتر. التطبيق بيبعت أوامر وبياخد الحالة بـ postMessage */
+const OK=o=>o==='https://app.watar.local'||o===location.origin||/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(o);
+let P,up=false,to=null,ids=[],k=0,want=null,n=0;
+const say=(e,d)=>{if(to&&parent!==window)parent.postMessage({yt:e,n,...d},to)};
+const load=()=>{if(!up||!want)return;if(want.list)P.loadPlaylist({list:want.list,listType:'playlist',index:0});else P.loadVideoById(ids[k])};
+addEventListener('message',e=>{if(e.source!==parent||!OK(e.origin)||!e.data)return;to=e.origin;const d=e.data;
+if(d.c==='hi'){if(up)say('ready')}else if(d.c==='load'){want=d;n=d.n;ids=(d.ids||[]).filter(x=>/^[\w-]{11}$/.test(x));k=0;load()}else if(up&&d.c==='play')P.playVideo();else if(up&&d.c==='pause')P.pauseVideo();else if(up&&d.c==='next'&&want&&want.list)P.nextVideo();else if(up&&d.c==='prev'&&want&&want.list)P.previousVideo()});
+function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:'100%',height:'100%',playerVars:{autoplay:1,playsinline:1,rel:0,fs:0,origin:location.origin},events:{onReady(){up=true;say('ready');load()},onStateChange(e){let v={};try{v=P.getVideoData()||{}}catch(x){}say('state',{s:e.data,t:v.title||'',id:v.video_id||''})},onError(e){if(want&&!want.list&&++k<ids.length)load();else say('fail',{code:e.data})}}})}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&up)P.pauseVideo()});
+</script><script src="https://www.youtube.com/iframe_api"></script></body></html>
