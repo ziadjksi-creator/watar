@@ -1,6 +1,6 @@
 {
- "build": 13,
- "name": "1.10.0",
+ "build": 14,
+ "name": "1.10.1",
  "notes": [
   "أغاني الجيم المشهورة كلها بتشتغل جوه وتر، من غير ما تطلع لصفحة برّه.",
   "الأغاني بتمشي ورا بعض لوحدها، وممكن تصغّر الفيديو وتكمّل تصفّح وهو شغّال.",
@@ -9,6 +9,6 @@
  ],
  "shell": 3,
  "minShell": 1,
- "sha256": "05b1e826c080f4e9fa6efda2a08d6b50cded3da6bb23c5e68e1fd5396e62476e",
+ "sha256": "625d6ece7b5c26c7c477430dbb352996fffd2c357c109aec8be621a819df0498",
  "apk": "https://ziadjksi-creator.github.io/watar/watar.apk"
 }

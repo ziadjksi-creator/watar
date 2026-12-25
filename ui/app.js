@@ -225,19 +225,19 @@ const YC={'عندي سؤال':'UU3LsDvTAXGQywslz4KXZCIg','المخبر الاق�
 const YO='https://ziadjksi-creator.github.io',Y={q:[],i:0,on:false,up:false,s:-1,n:0,bad:0,at:0,ti:''};
 const ySay=m=>{const f=$('#ytf iframe');if(f&&f.contentWindow)f.contentWindow.postMessage(m,YO)};
 function ytShow(full){const el=$('#yt');el.classList.toggle('dock',!full);el.classList.add('show');document.body.classList.toggle('ytd',!full);if(!full){const a=$('#app').getBoundingClientRect(),b=$('#nav').getBoundingClientRect();el.style.setProperty('--yb',Math.round(a.bottom-b.top+8)+'px')}ytPaint()}
-function ytPaint(){const t=Y.q[Y.i];if(!t||!Y.on)return;const go=Y.s===1||Y.s===3;$('#yn').textContent=t.list?(Y.ti||t.t):t.t;$('#ya').textContent=t.list?t.t:t.ar;$('#yc').textContent=Y.ctx;
+function ytPaint(){const t=Y.q[Y.i];if(!t||!Y.on)return;const go=Y.s===1||Y.s===3;$('#yn').textContent=t.list?(Y.ti||t.t):t.t;$('#ya').textContent=Y.ad?'إعلان يوتيوب، تخطّيه من جوه الفيديو':t.list?t.t:t.ar;$('#yc').textContent=Y.ctx;
  $('#ypp').innerHTML=ic(go?'pause':'play','f');$('#ypp').setAttribute('aria-label',go?'وقّف':'شغّل');for(const e of document.querySelectorAll('#yl .row'))e.classList.toggle('on',+e.dataset.x===Y.i)}
 function ytPlay(q,i,ctx){if(st.play)toggle();closePl();closeSheet();const was=Y.on;Object.assign(Y,{q,ctx,on:true,bad:0});
  $('#yl').innerHTML=q.length>1?q.map((t,j)=>`<button class="row" data-a="yi" data-x="${j}"><span class="m"><span class="x t" dir="auto">${esc(t.t)}</span><span class="x a" dir="auto">${esc(t.ar)}</span></span></button>`).join(''):'';
  if(!was){Y.up=false;$('#ytf').innerHTML=`<iframe src="${YO}/watar/yt.html" title="مشغّل يوتيوب" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;$('#ytf iframe').onload=()=>ySay({c:'hi'});clearTimeout(Y.w);Y.w=setTimeout(()=>{if(Y.on&&!Y.up){ytStop();toast('يوتيوب ما فتحش، اتأكد من النت')}},15000)}
  ytAt(i);ytShow(true)}
-function ytAt(i){const t=Y.q[i];if(!t)return;Y.i=i;Y.n++;Y.s=-1;Y.ti='';Y.at=Date.now();ySay({c:'load',n:Y.n,ids:t.ids,list:t.list});ytPaint();const e=document.querySelector(`#yl .row[data-x="${i}"]`);if(e)e.scrollIntoView({block:'nearest'})}
+function ytAt(i){const t=Y.q[i];if(!t)return;Y.i=i;Y.n++;Y.s=-1;Y.ti='';Y.ad=false;clearTimeout(Y.at2);Y.at=Date.now();ySay({c:'load',n:Y.n,ids:t.ids,list:t.list});ytPaint();const e=document.querySelector(`#yl .row[data-x="${i}"]`);if(e)e.scrollIntoView({block:'nearest'})}
 function ytStep(d){if(Y.q[Y.i]&&Y.q[Y.i].list)return ySay({c:d>0?'next':'prev'});ytAt((Y.i+d+Y.q.length)%Y.q.length)}
-function ytStop(){Y.on=false;clearTimeout(Y.w);$('#ytf').innerHTML='';$('#yt').classList.remove('show','dock');document.body.classList.remove('ytd')}
+function ytStop(){Y.on=false;clearTimeout(Y.at2);clearTimeout(Y.w);$('#ytf').innerHTML='';$('#yt').classList.remove('show','dock');document.body.classList.remove('ytd')}
 addEventListener('message',e=>{const f=$('#ytf iframe'),d=e.data;if(!f||e.source!==f.contentWindow||e.origin!==YO||!d||!d.yt||!Y.on)return;
  if(d.yt==='ready'){if(!Y.up){Y.up=true;clearTimeout(Y.w);const t=Y.q[Y.i];ySay({c:'load',n:Y.n,ids:t.ids,list:t.list})}return}
  if(d.n!==Y.n)return;
- if(d.yt==='state'){Y.s=d.s;if(d.t)Y.ti=d.t;if(d.s===1){Y.bad=0;Y.at=Date.now();if(st.play)toggle()}if(d.s===0&&!Y.q[Y.i].list)ytStep(1);else ytPaint()}
+ if(d.yt==='state'){Y.s=d.s;clearTimeout(Y.at2);Y.ad=false;if(d.s===-1&&d.t)Y.at2=setTimeout(()=>{if(Y.on&&Y.s===-1){Y.ad=true;ytPaint()}},2500);if(d.t)Y.ti=d.t;if(d.s===1){Y.bad=0;Y.at=Date.now();if(st.play)toggle()}if(d.s===0&&!Y.q[Y.i].list)ytStep(1);else ytPaint()}
  else if(d.yt==='fail'){const t=Y.q[Y.i];Y.bad++;const ext=()=>ytOpen(t.t+' '+t.ar);if(Y.q.length>1&&Y.bad<4){toast(`«${t.t}» مقفولة من صاحبها، شغّلت اللي بعدها`,'يوتيوب',ext);ytStep(1)}else{Y.s=2;ytPaint();toast(`«${t.t}» مش راضية تشتغل هنا`,'يوتيوب',ext)}}});
 const heritage=()=>cached('her2',1440,()=>archive('collection:(georgeblood) AND language:(Arabic)',80)),trend=()=>cached('trend',180,async()=>mapAu(await au('/tracks/trending?time=week&limit=40'))),orient=()=>cached('ori2',1440,async()=>{const r=await Promise.all(['arabic','oud','oriental'].map(q=>au(`/tracks/search?query=${q}&limit=20`)));const s={};return shuf(mapAu(r.flat().filter(t=>t&&/\b(arab(ic)?|oud|oriental|egypt|cairo)\b|[\u0621-\u064a]/i.test(t.title+' '+(t.tags||'')))).filter(t=>t.dur>60&&!s[t.id]&&(s[t.id]=1))).slice(0,32)});
 const eg=()=>cached('rEG',720,()=>radio('countrycode=EG'));

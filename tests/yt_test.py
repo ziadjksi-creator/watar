@@ -14,6 +14,7 @@ with sync_playwright() as p:
     E("go({v:'gym'})"); W(); tap('Stronger'); W(900)
     print(E('[Y.s,OU,st.play]')); ok(E('Y.s')==1 and E('OU.length')==0,'أغنية بتشتغل جوه من غير صفحة خارجية'); ok(E("$('#yn').textContent")=='Stronger','الاسم صح')
     r=E("(()=>{const r=$('#ytf').getBoundingClientRect();return [r.width,r.height]})()"); ok(r[0]>=200 and r[1]>=200,f'مقاس الفيديو {r}'); g.screenshot(path=SH+'yt_full.png')
+    fr().evaluate("say('state',{s:-1,t:'x',id:''})"); W(2800); ok('إعلان' in E("$('#ya').textContent"),'سطر الإعلان'); fr().evaluate("__p.playVideo()"); W(150); ok(E("$('#ya').textContent")=='Kanye West','بيختفي لما الأغنية تبدأ')
     fr().evaluate("__p.end()"); W(); ok(E("$('#yn').textContent")=='Power','التالي لوحده')
     g.locator('#ypp').tap(); W(150); ok(E("Y.s")==2,'وقفة'); g.locator('#ypp').tap(); W(150); ok(E("Y.s")==1,'تشغيل')
     fr().evaluate("window.BAD=['fGx6K90TmCI']"); g.locator('#yl .row').nth(5).tap(); W(); ok(E("Y.s")==1 and fr().evaluate("__p.log.at(-1)")=='load 36EBd2Q4-gg','نسخة بديلة لو الأولى مقفولة')
