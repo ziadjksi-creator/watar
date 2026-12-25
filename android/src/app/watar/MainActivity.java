@@ -26,16 +26,29 @@ public class MainActivity extends Activity {
     });
     Bus.web=w; Updater.guard(this); w.loadUrl(ORIGIN+"/"); Updater.check(this,false); open(getIntent());
   }
+  /** صفحة يوتيوب جوه التطبيق، في متصفح منفصل من غير أي صلاحيات على وتر. لما تختار فيديو بناخد رقمه ونقفلها */
+  WebView yw; static final java.util.regex.Pattern VID=java.util.regex.Pattern.compile("^https://(?:[a-z]+\\.)?youtube\\.com/(?:watch\\?(?:[^#]*&)?v=|shorts/)([\\w-]{11})");
+  static String vid(String u){ if(u==null) return null; java.util.regex.Matcher m=VID.matcher(u); return m.find()?m.group(1):null; }
+  static boolean ytHost(Uri u){ String h=u.getHost(); return "https".equals(u.getScheme())&&h!=null&&(h.equals("youtube.com")||h.endsWith(".youtube.com")); }
+  void ytOpen(String url,int top,final boolean free){ ytClose(); Uri u=Uri.parse(url); if(!ytHost(u)) return; final WebView y=new WebView(this); yw=y; y.setBackgroundColor(0xFF000000); WebSettings s=y.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMediaPlaybackRequiresUserGesture(!free);
+    y.setWebViewClient(new WebViewClient(){
+      boolean pick(String x){ final String id=free?null:vid(x); if(id==null||yw!=y) return false; y.stopLoading(); root.post(new Runnable(){ public void run(){ if(yw!=y) return; ytClose(); try{ Bus.emit("ytpick",new JSONObject().put("id",id)); }catch(JSONException e){} } }); return true; }
+      public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){ if(!r.isForMainFrame()) return false; return pick(r.getUrl().toString())||!ytHost(r.getUrl()); }
+      public void doUpdateVisitedHistory(WebView v,String x,boolean re){ pick(x); }
+      public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){ if(yw==y) ytClose(); return true; } });
+    float d=getResources().getDisplayMetrics().density; FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-1,-1); p.topMargin=Math.round(top*d); p.bottomMargin=Math.round(insB*d); root.addView(y,p); y.loadUrl(url); }
+  void ytClose(){ WebView y=yw; yw=null; if(y!=null){ root.removeView(y); y.stopLoading(); y.destroy(); } }
   static WebResourceResponse res(String t,InputStream in){ WebResourceResponse r=new WebResourceResponse(t,t.startsWith("text")?"utf-8":null,in); Map<String,String> h=new HashMap<String,String>(); h.put("Cache-Control",t.startsWith("image")?"max-age=86400":"no-store"); r.setResponseHeaders(h); return r; }
   JSONObject ins(){ JSONObject o=new JSONObject(); try{ o.put("t",insT).put("b",insB); }catch(JSONException x){} return o; }
   void ext(String u){ try{ if(u.startsWith("https://")) startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }catch(Throwable x){} }
   protected void onNewIntent(Intent i){ super.onNewIntent(i); open(i); }
   void open(Intent i){ if(i==null||!Intent.ACTION_VIEW.equals(i.getAction())||i.getData()==null) return; String n="ملف صوتي"; try{ Cursor c=getContentResolver().query(i.getData(),new String[]{OpenableColumns.DISPLAY_NAME},null,null,null); if(c!=null){ if(c.moveToFirst()&&c.getString(0)!=null) n=c.getString(0); c.close(); } }catch(Throwable x){}
     try{ JSONObject t=new JSONObject().put("id","f:"+i.getData()).put("src","file").put("t",n.replaceAll("\\.[A-Za-z0-9]{2,4}$","")).put("ar","").put("al","").put("art","").put("url",i.getData().toString()).put("dur",0); final JSONArray one=new JSONArray().put(t); e.run("open",new Runnable(){ public void run(){ try{ e.setQueue(one,0,0,true); }catch(JSONException x){} } }); }catch(Throwable x){} setIntent(new Intent()); }
-  protected void onResume(){ super.onResume(); Slow.fg=true; Slow.start(); push(); if(System.currentTimeMillis()-Updater.lastCheck>1800000) Updater.check(this,false); Bus.emit("resume",null); }
+  protected void onResume(){ super.onResume(); if(yw!=null) yw.onResume(); Slow.fg=true; Slow.start(); push(); if(System.currentTimeMillis()-Updater.lastCheck>1800000) Updater.check(this,false); Bus.emit("resume",null); }
   void push(){ e.run("push",new Runnable(){ public void run(){ e.push(); } }); }
   protected void onStop(){ super.onStop(); Slow.fg=false; if(Updater.pending&&w!=null){ Updater.pending=false; Updater.guard(this); w.loadUrl(ORIGIN+"/"); } }
-  protected void onDestroy(){ if(Bus.web==w) Bus.web=null; if(root!=null) root.removeAllViews(); if(w!=null) w.destroy(); super.onDestroy(); }
+  protected void onPause(){ super.onPause(); if(yw!=null) yw.onPause(); }
+  protected void onDestroy(){ ytClose(); if(Bus.web==w) Bus.web=null; if(root!=null) root.removeAllViews(); if(w!=null) w.destroy(); super.onDestroy(); }
   public void onBackPressed(){ w.evaluateJavascript("!!(window.__back&&__back())",new ValueCallback<String>(){ public void onReceiveValue(String v){ if(!"true".equals(v)) moveTaskToBack(true); } }); }
   static String perm(){ return Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":Manifest.permission.READ_EXTERNAL_STORAGE; }
   boolean granted(){ return checkSelfPermission(perm())==PackageManager.PERMISSION_GRANTED; }
@@ -66,6 +79,8 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void download(String id,String url){ Offline.get(MainActivity.this,id,url); }
     @JavascriptInterface public boolean put(String id,String b64,boolean first,boolean last){ return Offline.put(MainActivity.this,id,android.util.Base64.decode(b64,android.util.Base64.DEFAULT),first,last); }
     @JavascriptInterface public void putClear(){ Offline.partyClear(MainActivity.this); }
+    @JavascriptInterface public void yt(final String url,final int top,final boolean free){ ui(new Runnable(){ public void run(){ MainActivity.this.ytOpen(url,top,free); } }); }
+    @JavascriptInterface public void ytClose(){ ui(new Runnable(){ public void run(){ MainActivity.this.ytClose(); } }); }
     @JavascriptInterface public void exportFile(String id,String t,String ar){ Offline.export(MainActivity.this,id,t,ar); }
     @JavascriptInterface public void undownload(String id){ Offline.del(MainActivity.this,id); }
     @JavascriptInterface public String plays(){ JSONArray a=new JSONArray(); File f=new File(getFilesDir(),"plays.log"), g=new File(getFilesDir(),"plays.read"); try{ if(f.renameTo(g)){ BufferedReader r=new BufferedReader(new FileReader(g)); String s; while((s=r.readLine())!=null) try{ a.put(new JSONObject(s)); }catch(JSONException x){} r.close(); g.delete(); } }catch(Throwable x){} return a.toString(); }
