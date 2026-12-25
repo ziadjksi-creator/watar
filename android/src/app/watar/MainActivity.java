@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
       public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){ if(r.getUrl().toString().startsWith(ORIGIN+"/")) return false; if(r.isForMainFrame()) ext(r.getUrl().toString()); return true; }
       public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){ Uri u=r.getUrl(); if(!"app.watar.local".equals(u.getHost())) return null; String p=u.getPath(); try{
           if(p==null||p.equals("/")||p.equals("/index.html")) return res("text/html",Updater.page(MainActivity.this));
+          if(p.equals("/song")) return res("application/octet-stream",Offline.song(MainActivity.this,u.getQueryParameter("id")));
           if(p.startsWith("/art/")) return res("image/jpeg",new Thumb(getApplicationContext(),Long.parseLong(p.substring(5)),"1".equals(u.getQueryParameter("big"))?640:160));
         }catch(Throwable x){} return new WebResourceResponse("text/plain","utf-8",404,"Not Found",new HashMap<String,String>(),new ByteArrayInputStream(new byte[0])); }
       public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){ Bus.web=null; recreate(); return true; }
@@ -63,6 +64,8 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void appSettings(){ startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))); }
     @JavascriptInterface public void http(final int id,final String url){ Net.pool.execute(new Runnable(){ public void run(){ JSONObject r=new JSONObject(); try{ r.put("id",id); if(!url.startsWith("https://")) throw new IOException("https only"); r.put("body",new String(Net.get(url,6000000),"UTF-8")); }catch(Throwable x){ try{ r.put("err",String.valueOf(x.getMessage())); }catch(JSONException y){} } Bus.emit("http",r); } }); }
     @JavascriptInterface public void download(String id,String url){ Offline.get(MainActivity.this,id,url); }
+    @JavascriptInterface public boolean put(String id,String b64,boolean first,boolean last){ return Offline.put(MainActivity.this,id,android.util.Base64.decode(b64,android.util.Base64.DEFAULT),first,last); }
+    @JavascriptInterface public void putClear(){ Offline.partyClear(MainActivity.this); }
     @JavascriptInterface public void exportFile(String id,String t,String ar){ Offline.export(MainActivity.this,id,t,ar); }
     @JavascriptInterface public void undownload(String id){ Offline.del(MainActivity.this,id); }
     @JavascriptInterface public String plays(){ JSONArray a=new JSONArray(); File f=new File(getFilesDir(),"plays.log"), g=new File(getFilesDir(),"plays.read"); try{ if(f.renameTo(g)){ BufferedReader r=new BufferedReader(new FileReader(g)); String s; while((s=r.readLine())!=null) try{ a.put(new JSONObject(s)); }catch(JSONException x){} r.close(); g.delete(); } }catch(Throwable x){} return a.toString(); }

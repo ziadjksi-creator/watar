@@ -5,7 +5,8 @@ let P,up=false,to=null,ids=[],k=0,want=null,n=0;
 const say=(e,d)=>{if(to&&parent!==window)parent.postMessage({yt:e,n,...d},to)};
 const load=()=>{if(!up||!want)return;if(want.list)P.loadPlaylist({list:want.list,listType:'playlist',index:0});else P.loadVideoById(ids[k])};
 addEventListener('message',e=>{if(e.source!==parent||!OK(e.origin)||!e.data)return;to=e.origin;const d=e.data;
-if(d.c==='hi'){if(up)say('ready')}else if(d.c==='load'){want=d;n=d.n;ids=(d.ids||[]).filter(x=>/^[\w-]{11}$/.test(x));k=0;load()}else if(up&&d.c==='play')P.playVideo();else if(up&&d.c==='pause')P.pauseVideo();else if(up&&d.c==='next'&&want&&want.list)P.nextVideo();else if(up&&d.c==='prev'&&want&&want.list)P.previousVideo()});
+if(d.c==='hi'){if(up)say('ready')}else if(d.c==='load'){want=d;n=d.n;ids=(d.ids||[]).filter(x=>/^[\w-]{11}$/.test(x));k=0;load()}else if(up&&d.c==='play')P.playVideo();else if(up&&d.c==='pause')P.pauseVideo();else if(up&&d.c==='seek')P.seekTo(Math.max(0,+d.p||0)/1000,true);else if(up&&d.c==='next'&&want&&want.list)P.nextVideo();else if(up&&d.c==='prev'&&want&&want.list)P.previousVideo()});
 function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:'100%',height:'100%',playerVars:{autoplay:1,playsinline:1,rel:0,fs:0,origin:location.origin},events:{onReady(){up=true;say('ready');load()},onStateChange(e){let v={};try{v=P.getVideoData()||{}}catch(x){}say('state',{s:e.data,t:v.title||'',id:v.video_id||''})},onError(e){if(want&&!want.list&&++k<ids.length)load();else say('fail',{code:e.data})}}})}
+setInterval(()=>{if(up&&want&&P.getCurrentTime)say('time',{p:Math.round(P.getCurrentTime()*1000)})},500);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&up)P.pauseVideo()});
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>

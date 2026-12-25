@@ -1,0 +1,1 @@
+const a=require('aedes')(),h=require('http').createServer();const {WebSocketServer,createWebSocketStream}=require('ws');const w=new WebSocketServer({server:h});w.on('connection',s=>{const d=createWebSocketStream(s);d.on('error',()=>{});a.handle(d)});h.listen(8790,()=>console.log('up'));

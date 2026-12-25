@@ -37,7 +37,7 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
   final class MP implements Core.Deck, MediaPlayer.OnPreparedListener, MediaPlayer.OnCompletionListener, MediaPlayer.OnErrorListener {
     MediaPlayer m=new MediaPlayer(); boolean dead;
     MP(JSONObject o){ m.setAudioAttributes(aa); m.setAudioSessionId(session); m.setWakeMode(c,PowerManager.PARTIAL_WAKE_LOCK); m.setOnPreparedListener(this); m.setOnCompletionListener(this); m.setOnErrorListener(this);
-      try{ String id=o.optString("id"), url=o.optString("url"); File f=Offline.file(c,id); if(f.exists()) m.setDataSource(f.getPath()); else if(url.startsWith("content:")) m.setDataSource(c,Uri.parse(url)); else { Map<String,String> hd=new HashMap<String,String>(); hd.put("User-Agent",Net.UA); m.setDataSource(c,Uri.parse(url),hd); } m.prepareAsync(); }
+      try{ String id=o.optString("id"), url=o.optString("url"); File f=Offline.file(c,id); if(id.startsWith("p:")) f=Offline.party(c,id); if(f.exists()) m.setDataSource(f.getPath()); else if(url.startsWith("content:")) m.setDataSource(c,Uri.parse(url)); else { Map<String,String> hd=new HashMap<String,String>(); hd.put("User-Agent",Net.UA); m.setDataSource(c,Uri.parse(url),hd); } m.prepareAsync(); }
       catch(Throwable e){ h.post(new Runnable(){ public void run(){ if(!dead) core.error(MP.this); after(); } }); } }
     public void onPrepared(MediaPlayer x){ if(!dead) core.prepared(this); }
     public void onCompletion(MediaPlayer x){ if(!dead){ core.completed(this); after(); } }

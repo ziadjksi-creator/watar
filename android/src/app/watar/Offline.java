@@ -5,6 +5,13 @@ final class Offline {
   static final ConcurrentHashMap<String,Object> busy=new ConcurrentHashMap<String,Object>();
   static File dir(Context c){ File d=c.getExternalFilesDir("offline"); if(d==null) d=new File(c.getFilesDir(),"offline"); d.mkdirs(); return d; }
   static File file(Context c,String id){ return new File(dir(c),Net.sha(id.getBytes(),"SHA-1")+".audio"); }
+  /** أغاني جاية من صاحبك في «نسمع سوا»: مؤقتة، وبتتمسح مع أول جلسة جديدة */
+  static File partyDir(Context c){ File d=new File(c.getCacheDir(),"party"); d.mkdirs(); return d; }
+  static File party(Context c,String id){ return new File(partyDir(c),Net.sha(id.getBytes(),"SHA-1")+".audio"); }
+  static synchronized boolean put(Context c,String id,byte[] b,boolean first,boolean last){ if(id==null||!id.startsWith("p:")) return false; File f=party(c,id), t=new File(f.getPath()+".part"); try{ if(!first&&!t.exists()) return false; if(!first&&t.length()+b.length>100000000L) throw new IOException("big"); FileOutputStream o=new FileOutputStream(t,!first); try{ o.write(b); } finally{ o.close(); } return !last||t.renameTo(f); }catch(Throwable e){ t.delete(); return false; } }
+  static synchronized void partyClear(Context c){ File[] a=partyDir(c).listFiles(); if(a!=null) for(File f:a) f.delete(); }
+  /** بايتات أغنية من موبايلي: ملف محفوظ في التطبيق أو أغنية من مكتبة الموبايل */
+  static InputStream song(Context c,String id) throws IOException { if(id==null) throw new IOException("id"); File f=file(c,id); if(f.exists()) return new FileInputStream(f); android.net.Uri u; if(id.matches("l:\\d+")) u=android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,Long.parseLong(id.substring(2))); else if(id.startsWith("f:content://")) u=android.net.Uri.parse(id.substring(2)); else throw new IOException("id"); InputStream in=c.getContentResolver().openInputStream(u); if(in==null) throw new IOException("open"); return in; }
   static void get(final Context c,final String id,final String url){
     final Object tk=new Object(); if(busy.putIfAbsent(id,tk)!=null) return;
     Net.pool.execute(new Runnable(){ public void run(){ File f=file(c,id), t=new File(f.getPath()+"."+System.nanoTime()+".part"); try{

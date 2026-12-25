@@ -2,7 +2,7 @@
 """يجمع الواجهة في ملف واحد + version.json، ولو طلبت --apk يبني ويوقّع الـ APK."""
 import re,json,base64,hashlib,subprocess,sys,os,shutil,glob
 R=os.path.dirname(os.path.abspath(__file__)); rd=lambda p:open(f'{R}/{p}',encoding='utf8').read()
-v=json.loads(rd('version.json')); css,js,html=rd('ui/style.css'),rd('ui/app.js'),rd('ui/index.src.html')
+v=json.loads(rd('version.json')); css,js,html=rd('ui/style.css'),rd('ui/app.js').replace('/*PARTY*/',rd('ui/party.js')),rd('ui/index.src.html')
 b64=lambda n:'data:font/woff2;base64,'+base64.b64encode(open(f'{R}/node_modules/@fontsource-variable/alexandria/files/alexandria-{n}-wght-normal.woff2','rb').read()).decode()
 def icon(n):
     s=rd(f'node_modules/lucide-static/icons/{n}.svg'); return re.sub(r'\s+',' ',re.search(r'<svg[^>]*>(.*)</svg>',s,re.S).group(1)).strip()
