@@ -1,0 +1,5 @@
+<!DOCTYPE html><meta charset="utf-8"><title>check</title><div id="p"></div><pre id="o" style="white-space:pre-wrap"></pre><script src="https://www.youtube.com/iframe_api"></script><script>
+const L=[],put=s=>{L.push(s);document.getElementById('o').textContent=L.join('\n')},ids=decodeURIComponent(location.hash.slice(1)).split(',');let i=0,P,t,done;
+const next=r=>{if(done)return;done=1;clearTimeout(t);let d={};try{d=P.getVideoData()}catch(e){}put(ids[i]+' | '+r+' | '+(d.title||'')+' | '+(d.author||''));i++;if(i<ids.length)setTimeout(go,300);else put('DONE-CHECK')},go=()=>{done=0;P.loadVideoById(ids[i]);t=setTimeout(()=>next('TIMEOUT state '+P.getPlayerState()),12000)};
+function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:320,height:200,playerVars:{autoplay:1,playsinline:1},events:{onReady:()=>{P.mute();go()},onStateChange:e=>{if(e.data===1)next('PLAYS '+Math.round(P.getDuration())+'s')},onError:e=>next('ERROR '+e.data)}})}
+</script>
