@@ -173,3 +173,7 @@ body.ytd #mini{display:none}body.ytd #view{padding-bottom:calc(var(--ib) + 400px
 /* البحث الكامل */
 .rdy{color:var(--dust);width:34px;display:grid;place-items:center;flex:none}.rdy.y{color:var(--ac)}.rdy svg{width:19px;height:19px}
 #ys{position:absolute;inset:0;z-index:19;background:#000;display:none;flex-direction:column;padding-top:calc(var(--it) + 2px)}#ys.show{display:flex}#ys .yh{min-height:50px}#ys #yst{flex:1;text-align:center;font-weight:600}#ysb{flex:1;display:grid;place-items:center}
+
+#ys #yst{display:flex;justify-content:center;gap:8px}#yshint{text-align:center;padding:2px 0 8px;margin:0}#yt.dock #ybg{display:none!important}#yt .item{flex:none}
+.scw{position:fixed;width:300px;height:120px;left:-400px;top:0;border:0}
+@media (orientation:landscape) and (max-height:520px){#yt:not(.dock) #ybg{display:none!important}}

@@ -28,8 +28,10 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
   public int size(){ return q.size(); }
   JSONObject t(int i){ return i>=0&&i<q.size()?q.get(i):null; }
   public boolean live(int i){ JSONObject o=t(i); return o!=null&&"radio".equals(o.optString("src")); }
-  public Core.Deck open(int i){ return new MP(t(i)); }
-  public void track(int i){ meta(); save(); }
+  public Core.Deck open(int i){ JSONObject o=t(i); return "sc".equals(o.optString("src"))?new ScDeck(this,o):new MP(o); }
+  /** ساوندكلاود بيمسك تركيز الصوت بنفسه من جوه المتصفح (webFocus). أول ما نرجع لأغنية عادية بناخده إحنا */
+  boolean webFocus, scWaiting; ScDeck sc(){ Core.Deck d=core.cur; return d instanceof ScDeck?(ScDeck)d:null; }
+  public void track(int i){ scWaiting=false; if(webFocus&&sc()==null){ webFocus=false; if(core.want) focus(); } meta(); save(); }
   public void heard(int i,long ms){ JSONObject o=t(i); if(o==null||ms<15000) return; try{ JSONObject p=new JSONObject().put("t",System.currentTimeMillis()).put("ms",ms).put("track",o); FileWriter w=new FileWriter(new File(c.getFilesDir(),"plays.log"),true); w.write(p.toString()+"\n"); w.close(); Bus.emit("plays",null); }catch(Throwable e){} }
   public void failed(int i){ JSONObject o=t(i); Bus.emit("playerr",JSONObject.quote(o==null?"":o.optString("t"))); }
   public void changed(){ playback(); push(); if(core.want) startTick(); PlayerService.refresh(this); }
@@ -48,14 +50,14 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
     public int pos(){ try{ return m.getCurrentPosition(); }catch(Throwable e){ return 0; } }
     public int dur(){ try{ return m.getDuration(); }catch(Throwable e){ return 0; } }
     public void vol(float v){ try{ m.setVolume(v,v); }catch(Throwable e){} }
-    public void chain(Core.Deck n){ try{ m.setNextMediaPlayer(n==null?null:((MP)n).m); }catch(Throwable e){} }
+    public void chain(Core.Deck n){ try{ m.setNextMediaPlayer(n instanceof MP?((MP)n).m:null); }catch(Throwable e){} }
     public void release(){ if(dead) return; dead=true; final MediaPlayer x=m; try{ x.setOnPreparedListener(null); x.setOnCompletionListener(null); x.setOnErrorListener(null); x.setVolume(0f,0f); }catch(Throwable e){} REL.execute(new Runnable(){ public void run(){ try{ x.reset(); }catch(Throwable e){} try{ x.release(); }catch(Throwable e){} } }); }
   }
   // ---------- أوامر
   void setQueue(JSONArray a,int i,int pos,boolean play) throws JSONException { core.flush(); List<JSONObject> n=new ArrayList<JSONObject>(); for(int k=0;k<a.length();k++) n.add(a.getJSONObject(k)); q=n; qv++; core.errs=0; if(play&&!focus()) play=false; core.load(i,pos,play); after(); }
   void updateQueue(JSONArray a,int i) throws JSONException { List<JSONObject> n=new ArrayList<JSONObject>(); for(int k=0;k<a.length();k++) n.add(a.getJSONObject(k)); core.dropNext(); q=n; qv++; core.moved(i); save(); }
   void play(){ if(!focus()) return; core.play(); after(); }
-  void pause(){ resumeOnGain=false; core.pause(); save(); after(); }
+  void pause(){ resumeOnGain=false; scWaiting=false; core.pause(); save(); after(); }
   void cmd(String n,double v){
     if("play".equals(n)) play(); else if("pause".equals(n)) pause(); else if("toggle".equals(n)){ if(core.want) pause(); else play(); }
     else if("next".equals(n)){ if(focus()) core.next(); } else if("prev".equals(n)){ if(focus()) core.prev(); } else if("jump".equals(n)){ if(focus()) core.jump((int)v); }
@@ -78,8 +80,8 @@ final class Engine implements Core.Host, AudioManager.OnAudioFocusChangeListener
     d.setPreEqAllChannelsTo(q); d.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(true,true,0,1f,60f,10f,-1f,0f)); d.setInputGainAllChannelsTo(pre); d.setEnabled(eqOn);
   }
   // ---------- التركيز الصوتي
-  boolean focus(){ if(hasFocus) return true; if(fr==null) fr=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(aa).setOnAudioFocusChangeListener(this,h).build(); hasFocus=am.requestAudioFocus(fr)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED; return hasFocus; }
-  public void onAudioFocusChange(int f){ if(f==AudioManager.AUDIOFOCUS_LOSS){ hasFocus=false; pause(); } else if(f==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){ boolean w=core.want; pause(); resumeOnGain=w; } else if(f==AudioManager.AUDIOFOCUS_GAIN){ hasFocus=true; if(resumeOnGain){ resumeOnGain=false; play(); } } }
+  boolean focus(){ if(hasFocus||webFocus) return true; if(fr==null) fr=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(aa).setOnAudioFocusChangeListener(this,h).build(); hasFocus=am.requestAudioFocus(fr)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED; return hasFocus; }
+  public void onAudioFocusChange(int f){ ScDeck s=sc(); if(s!=null&&f<0&&s.mineFocus()){ if(f==AudioManager.AUDIOFOCUS_LOSS) hasFocus=false; webFocus=true; return; } if(f==AudioManager.AUDIOFOCUS_LOSS){ hasFocus=false; pause(); } else if(f==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){ boolean w=core.want; pause(); resumeOnGain=w; } else if(f==AudioManager.AUDIOFOCUS_GAIN){ hasFocus=true; if(resumeOnGain){ resumeOnGain=false; play(); } } }
   void lock(){ try{ JSONObject o=t(core.idx); boolean net=core.want&&o!=null&&o.optString("url").startsWith("http"); if(net) wl.acquire(); else wl.release(); }catch(Throwable e){}
     try{ if(core.want&&!noisyOn){ c.registerReceiver(noisy,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),null,h); noisyOn=true; } else if(!core.want&&noisyOn){ c.unregisterReceiver(noisy); noisyOn=false; } }catch(Throwable e){} }
   final Runnable tick=new Runnable(){ int n; public void run(){ core.tick(); if(sleepAt>0&&now()>=sleepAt){ sleepAt=0; pause(); } if(++n%4==0||core.fading()) push(); if(n%40==0) save(); if(core.want||sleepAt>0) h.postDelayed(this,core.fading()?40:250); else ticking=false; } };
