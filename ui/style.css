@@ -179,3 +179,5 @@ body.ytd #mini{display:none}body.ytd #view{padding-bottom:calc(var(--ib) + 400px
 @media (orientation:landscape) and (max-height:520px){#yt:not(.dock) #ybg{display:none!important}}
 
 #ysf .sb{margin-top:6px;margin-bottom:8px}#yso{padding-bottom:4px}#yso .chip{flex:none;white-space:nowrap}#yso:empty{display:none}
+
+#ysm{min-width:44px}#yst b{font-size:calc(17px*var(--fs));align-self:center;max-width:62vw}

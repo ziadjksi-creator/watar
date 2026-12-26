@@ -35,6 +35,11 @@ public class MainActivity extends Activity {
   static String scTrack(String u){ if(u==null) return null; java.util.regex.Matcher m=SCP.matcher(u); return m.find()&&!NOU.contains(m.group(1))&&!NOT.contains(m.group(2))?"/"+m.group(1)+"/"+m.group(2):null; }
   /** نتايج ساوندكلاود: الضغطة على أي حتة في الأغنية بتختارها */
   static final String SCJS="(function(){if(window.__w)return;window.__w=1;var R=/^\\/(?!search|discover|stream|you|charts|feed|library|settings|upload|pages|tags|popular|signin|people|stations|go\\/|pro\\/)[\\w-]+\\/(?!sets$|tracks$|albums$|reposts$|likes$|followers$|following$|popular-tracks$|comments$)[\\w-]+$/,p=function(a){try{var u=new URL(a.href);return/(^|\\.)soundcloud\\.com$/.test(u.hostname)&&R.test(u.pathname)?u.pathname:''}catch(e){return''}};document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]'),t=a?p(a):'',n=e.target;if(a&&!t&&!/play/i.test(a.className))return;for(var i=0;!t&&i<7&&n;i++,n=n.parentElement){var l={},c=0;if(n.querySelectorAll)n.querySelectorAll('a[href]').forEach(function(x){var y=p(x);if(y&&!l[y]){l[y]=1;c++}});if(c===1)t=Object.keys(l)[0];else if(c>1)break}if(t){e.preventDefault();e.stopImmediatePropagation();location.href='https://soundcloud.com'+t}},true)})()";
+  String ywUrl;
+  void place(View y,int top){ float d=getResources().getDisplayMetrics().density; FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-1,-1); p.topMargin=Math.round(top*d); p.bottomMargin=Math.round(insB*d); y.setLayoutParams(p); }
+  /** js من الواجهة: بينضّف صفحة النتايج ويسيب الأغاني بس، ويرجّع حالتها. الصفحة ما بتظهرش غير لما تجهز */
+  void ytOpen(String url,int top,final boolean free,final String js){ if(yw!=null&&url.equals(ywUrl)){ place(yw,top); return; } ytOpen(url,top,free); final WebView y=yw; if(y==null) return; ywUrl=url; if(js==null||js.length()==0) return; y.setAlpha(0f); final long t0=SystemClock.elapsedRealtime(); final String[] last={""};
+    root.postDelayed(new Runnable(){ public void run(){ if(yw!=y) return; y.evaluateJavascript(js,new ValueCallback<String>(){ public void onReceiveValue(String v){ if(yw!=y||v==null) return; if(v.equals("\"ok\"")||SystemClock.elapsedRealtime()-t0>8000&&!v.equals("\"empty\"")) y.setAlpha(1f); if(!v.equals(last[0])){ last[0]=v; Bus.emit("ysinfo",v); } } }); root.postDelayed(this,300); } },250); }
   void ytOpen(String url,int top,final boolean free){ ytClose(); Uri u=Uri.parse(url); if(!ytHost(u)) return; final WebView y=new WebView(this); yw=y; y.setBackgroundColor(0xFF000000); WebSettings s=y.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMediaPlaybackRequiresUserGesture(!free);
     y.setWebViewClient(new WebViewClient(){
       boolean pick(String x){ final String v0=vid(x), id=free?null:v0!=null?v0:scTrack(x); if(id==null||yw!=y) return false; y.stopLoading(); root.post(new Runnable(){ public void run(){ if(yw!=y) return; ytClose(); try{ Bus.emit(id.startsWith("/")?"scpick":"ytpick",new JSONObject().put("id",id)); }catch(JSONException e){} } }); return true; }
@@ -43,7 +48,7 @@ public class MainActivity extends Activity {
       public void onPageFinished(WebView v,String x){ if(x!=null&&x.contains("soundcloud.com")) v.evaluateJavascript(SCJS,null); }
       public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){ if(yw==y) ytClose(); return true; } });
     float d=getResources().getDisplayMetrics().density; FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-1,-1); p.topMargin=Math.round(top*d); p.bottomMargin=Math.round(insB*d); root.addView(y,p); y.loadUrl(url); }
-  void ytClose(){ WebView y=yw; yw=null; if(y!=null){ root.removeView(y); y.stopLoading(); y.destroy(); } }
+  void ytClose(){ WebView y=yw; yw=null; ywUrl=null; if(y!=null){ root.removeView(y); y.stopLoading(); y.destroy(); } }
   static WebResourceResponse res(String t,InputStream in){ WebResourceResponse r=new WebResourceResponse(t,t.startsWith("text")?"utf-8":null,in); Map<String,String> h=new HashMap<String,String>(); h.put("Cache-Control",t.startsWith("image")?"max-age=86400":"no-store"); r.setResponseHeaders(h); return r; }
   JSONObject ins(){ JSONObject o=new JSONObject(); try{ o.put("t",insT).put("b",insB); }catch(JSONException x){} return o; }
   void ext(String u){ try{ if(u.startsWith("https://")) startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }catch(Throwable x){} }
@@ -86,6 +91,7 @@ public class MainActivity extends Activity {
     @JavascriptInterface public boolean put(String id,String b64,boolean first,boolean last){ return Offline.put(MainActivity.this,id,android.util.Base64.decode(b64,android.util.Base64.DEFAULT),first,last); }
     @JavascriptInterface public void putClear(){ Offline.partyClear(MainActivity.this); }
     @JavascriptInterface public void yt(final String url,final int top,final boolean free){ ui(new Runnable(){ public void run(){ MainActivity.this.ytOpen(url,top,free); } }); }
+    @JavascriptInterface public void ytx(final String url,final int top,final boolean free,final String js){ ui(new Runnable(){ public void run(){ MainActivity.this.ytOpen(url,top,free,js); } }); }
     @JavascriptInterface public void ytClose(){ ui(new Runnable(){ public void run(){ MainActivity.this.ytClose(); } }); }
     @JavascriptInterface public void exportFile(String id,String t,String ar){ Offline.export(MainActivity.this,id,t,ar); }
     @JavascriptInterface public void undownload(String id){ Offline.del(MainActivity.this,id); }
